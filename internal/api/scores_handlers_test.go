@@ -216,6 +216,22 @@ func TestHigherLowerLongRunAndPoints(t *testing.T) {
 	}
 }
 
+func TestHigherLowerLostReply(t *testing.T) {
+	withTestScores(t)
+	h := &HigherLowerHandler{}
+	_, out := call(t, h.StartGame, map[string]any{"category": "area", "locale": "cs"})
+	s := higherLowerSessions[out["sessionId"].(string)]
+	a := map[string]any{"sessionId": s.SessionID, "answer": "higher", "right": s.CurrentRight.CCA2}
+	if s.CurrentRight.Value < s.CurrentLeft.Value {
+		a["answer"] = "lower"
+	}
+	call(t, h.SubmitAnswer, a)
+	next := s.CurrentRight
+	if code, out := call(t, h.SubmitAnswer, a); code != http.StatusOK || out["score"] != 1.0 || s.CurrentRight != next {
+		t.Errorf("the same answer again: %d %v", code, out)
+	}
+}
+
 func TestWorldleGiveUpAndRepeat(t *testing.T) {
 	token := withTestScores(t)
 	h := &WorldleGameHandler{}

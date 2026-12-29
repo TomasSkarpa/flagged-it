@@ -278,6 +278,8 @@ type HigherLowerSession struct {
 	CurrentRight HigherLowerItem     `json:"-"`
 	Used         map[string]bool     `json:"-"`
 	GameOver     bool                `json:"gameOver"`
+	LastRight    string              `json:"-"` // country judged last, and what we replied
+	LastReply    map[string]any      `json:"-"`
 }
 
 var (
@@ -381,6 +383,7 @@ func (h *HigherLowerHandler) SubmitAnswer(w http.ResponseWriter, r *http.Request
 	var req struct {
 		SessionID string `json:"sessionId"`
 		Answer    string `json:"answer"` // "higher" or "lower"
+		Right     string `json:"right"`  // cca2 of the country being judged
 		Locale    string `json:"locale"`
 	}
 
@@ -405,6 +408,12 @@ func (h *HigherLowerHandler) SubmitAnswer(w http.ResponseWriter, r *http.Request
 	}
 	session.Locale = locale
 
+	// Sent again because the first reply got lost.
+	if req.Right != "" && req.Right == session.LastRight {
+		writeJSON(w, http.StatusOK, session.LastReply)
+		return
+	}
+
 	if session.GameOver {
 		http.Error(w, "Game is over", http.StatusBadRequest)
 		return
@@ -425,6 +434,7 @@ func (h *HigherLowerHandler) SubmitAnswer(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	answered := session.CurrentRight.CCA2
 	var nextComparison *HigherLowerComparison
 	if correct {
 		session.Score++
@@ -450,6 +460,7 @@ func (h *HigherLowerHandler) SubmitAnswer(w http.ResponseWriter, r *http.Request
 	if nextComparison != nil {
 		response["nextComparison"] = nextComparison
 	}
+	session.LastRight, session.LastReply = answered, response
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(response)
@@ -1018,7 +1029,7 @@ func (h *FactsGameHandler) NextRound(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-	} else if err != facts.ErrRoundNotOver {
+	} else if err != facts.ErrRoundNotOver && err != facts.ErrGameComplete {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}

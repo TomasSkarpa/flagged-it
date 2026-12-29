@@ -18,6 +18,7 @@
 		submitFlagColorAnswer,
 	} from '$lib/api/flagColorGame';
 	import type { FlagColorQuestion } from '$lib/api/flagColorGame';
+	import { flagColorPoints } from '$lib/utils/games';
 	import { t } from '$lib/translations';
 	import { locale } from '$lib/stores/locale';
 	import { calculateCurrentRound } from '$lib/utils/gameUtils';
@@ -281,6 +282,8 @@
 				currentRound={calculateCurrentRound(phase === 'roundResult' ? total - 1 : total, totalRounds)}
 				{totalRounds}
 				scoreDenominator={scoreDenominator > 0 ? scoreDenominator : maxPointsPerRound}
+				game="flag-color"
+				points={flagColorPoints(score, totalRounds * maxPointsPerRound, difficultyMode === 'hard')}
 			/>
 
 			<div class="card-game overflow-clip pt-4 lg:pt-8">

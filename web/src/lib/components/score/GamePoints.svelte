@@ -1,18 +1,23 @@
 <script lang="ts">
 	// Points for a finished game: saves them for a player, or offers a nickname.
-	import { onMount } from 'svelte';
+	import { createEventDispatcher, onMount } from 'svelte';
 	import { t } from '$lib/translations';
 	import { locale } from '$lib/stores/locale';
 	import { player } from '$lib/stores/player';
-	import { ScoresError, type ClaimResult, type FinishedGame } from '$lib/api/scores';
+	import { ScoresError, suggestNicks, type ClaimResult, type FinishedGame, type Nick } from '$lib/api/scores';
 	import { badgeIcon } from '$lib/utils/games';
 	import NicknamePicker from './NicknamePicker.svelte';
 
 	export let finished: FinishedGame;
+	/** The nickname to offer; without it we make one up. */
+	export let nick: Nick | null = null;
+
+	const dispatch = createEventDispatcher<{ saved: void }>();
 
 	let result: ClaimResult | null = null;
 	let error = '';
 	let picking = false;
+	let busy = false;
 
 	$: L = $locale;
 	$: me = result?.player;
@@ -29,11 +34,26 @@
 		try {
 			result = await player.claim(finished);
 			picking = false;
+			if (result.saved) dispatch('saved');
+			else if (!nick && result.points > 0) nick = (await suggestNicks())[0] ?? null;
 		} catch (e) {
 			const code = e instanceof ScoresError ? e.code : 'network';
 			// The profile is gone from the server: ask for a new nickname.
 			if (code === 'no_player') return save();
 			error = code;
+		}
+	}
+
+	// One tap: the offered nickname becomes the player.
+	export async function saveAs(name: string) {
+		busy = true;
+		try {
+			await player.create(name);
+			await save();
+		} catch {
+			picking = true; // somebody was faster: show other names
+		} finally {
+			busy = false;
 		}
 	}
 
@@ -54,7 +74,7 @@
 				⭐ +{result.points}
 				<span class="text-xl font-semibold">{t('score.points', undefined, L)}</span>
 			</p>
-		{:else}
+		{:else if finished.game !== 'daily'}
 			<p class="text-lg font-semibold text-sandy-light" data-testid="points">{t('score.zero', undefined, L)}</p>
 		{/if}
 		{#if result.alreadySaved}
@@ -81,11 +101,13 @@
 			</p>
 		{:else if picking}
 			<div class="mt-4 text-left"><NicknamePicker on:done={save} /></div>
-		{:else if result.points > 0}
-			<p class="text-text-muted mt-1 mb-3">{t('score.save_hint', undefined, L)}</p>
-			<button type="button" class="btn-primary px-8 py-3 text-lg font-bold" on:click={() => (picking = true)}>
-				🏆 {t('score.save', undefined, L)}
-			</button>
+		{:else if nick}
+			<button type="button" class="btn-primary px-6 py-3 mt-3 text-lg font-bold" disabled={busy} on:click={() => nick && saveAs(nick.name)} data-testid="save-as">
+					<span aria-hidden="true">{nick.avatar}</span> {t('score.save_as', { Name: nick.name }, L)}
+				</button>
+				<button type="button" class="block mx-auto px-4 py-2 mt-1 text-text-muted underline" disabled={busy} on:click={() => (picking = true)}>
+					🎲 {t('score.other_name', undefined, L)}
+				</button>
 		{/if}
 	{/if}
 </div>

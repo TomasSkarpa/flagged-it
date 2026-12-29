@@ -20,7 +20,11 @@ type Mode string
 const (
 	ModeLive      Mode = "live"      // everyone answers the same question at the same time
 	ModeChallenge Mode = "challenge" // same questions, everyone plays at their own pace
+	ModeDaily     Mode = "daily"     // a challenge for everybody, new every day
 )
+
+// OwnPace: each player moves through the rounds on their own.
+func (m Mode) OwnPace() bool { return m == ModeChallenge || m == ModeDaily }
 
 // Phase of a live room, or of one player in a challenge.
 type Phase string
@@ -37,6 +41,8 @@ const (
 	RoundsPerGame       = 10
 	MaxLivePlayers      = 10
 	MaxChallengePlayers = 50
+	DailyRounds         = 5
+	MaxDailyPlayers     = 5000
 	maxNameLen          = 16
 
 	revealDuration = 4 * time.Second
@@ -92,6 +98,12 @@ type Player struct {
 	Round      int       `json:"round"`
 	StartedAt  time.Time `json:"startedAt"` // when the current question was shown
 	FinishedAt time.Time `json:"finishedAt"`
+
+	// Daily challenge only.
+	Avatar    string `json:"avatar,omitempty"`
+	PlayerID  string `json:"playerId,omitempty"`  // public id on the leaderboard, once they have one
+	Rival     string `json:"rival,omitempty"`     // seat id of the player to beat
+	InvitedBy string `json:"invitedBy,omitempty"` // leaderboard id of who sent the link
 
 	last *FinalResult // of the previous game, until this one ends
 
@@ -205,8 +217,11 @@ func (r *Room) PlayerByToken(token string) *Player {
 // Join adds a player. The first player becomes the host.
 func (r *Room) Join(name string, now time.Time) (*Player, error) {
 	limit := MaxLivePlayers
-	if r.Mode == ModeChallenge {
+	switch r.Mode {
+	case ModeChallenge:
 		limit = MaxChallengePlayers
+	case ModeDaily:
+		limit = MaxDailyPlayers
 	}
 	if len(r.Players) >= limit {
 		return nil, ErrFull
@@ -215,7 +230,7 @@ func (r *Room) Join(name string, now time.Time) (*Player, error) {
 		ID: randomHex(4), Token: randomHex(16), Name: r.cleanName(name),
 		JoinedAt: now, Answers: map[int]*Answer{}, lastSeen: now,
 	}
-	if r.Mode == ModeChallenge {
+	if r.Mode.OwnPace() {
 		p.Phase = PhaseReady
 	}
 	r.Players = append(r.Players, p)
@@ -272,7 +287,7 @@ func (p *Player) connected(now time.Time) bool {
 // Start begins the game: the host starts a live room; in a challenge each
 // player starts their own run.
 func (r *Room) Start(p *Player, now time.Time) error {
-	if r.Mode == ModeChallenge {
+	if r.Mode.OwnPace() {
 		if p.Phase != PhaseReady {
 			return ErrWrongPhase
 		}
@@ -310,7 +325,7 @@ type ColorGuess struct{ R, G, B int }
 // Answer records p's answer to round (index). For color rounds pass color.
 func (r *Room) Answer(p *Player, round int, optionID string, color *ColorGuess, now time.Time) (*Answer, error) {
 	var start, end time.Time
-	if r.Mode == ModeChallenge {
+	if r.Mode.OwnPace() {
 		if p.Phase != PhaseQuestion {
 			return nil, ErrWrongPhase
 		}
@@ -343,7 +358,7 @@ func (r *Room) Answer(p *Player, round int, optionID string, color *ColorGuess, 
 	p.Score += a.Points
 	p.lastSeen = now
 
-	if r.Mode == ModeChallenge {
+	if r.Mode.OwnPace() {
 		p.Phase = PhaseReveal
 	} else if r.allAnswered(now) {
 		r.toReveal(now)
@@ -422,7 +437,7 @@ func (r *Room) toReveal(now time.Time) {
 
 // Next moves a challenge player on from the reveal.
 func (r *Room) Next(p *Player, now time.Time) error {
-	if r.Mode != ModeChallenge || p.Phase != PhaseReveal {
+	if !r.Mode.OwnPace() || p.Phase != PhaseReveal {
 		return ErrWrongPhase
 	}
 	if p.Round+1 >= len(r.Questions) {
@@ -465,7 +480,7 @@ func (r *Room) Again(p *Player, qs []*Question, now time.Time) error {
 // Tick moves timed phases along. It returns true if anything changed.
 func (r *Room) Tick(now time.Time) bool {
 	changed := false
-	if r.Mode == ModeChallenge {
+	if r.Mode.OwnPace() {
 		for _, p := range r.Players {
 			if p.Phase != PhaseQuestion {
 				continue
@@ -550,7 +565,7 @@ func (r *Room) VisibleQuestion(p *Player, i int) (*Question, bool) {
 	if i < 0 || i >= len(r.Questions) {
 		return nil, false
 	}
-	if r.Mode == ModeChallenge {
+	if r.Mode.OwnPace() {
 		if p.Phase == PhaseReady || i > p.Round {
 			return nil, false
 		}
@@ -573,7 +588,7 @@ type FinalResult struct {
 // it is the result of the game before, so slower players can still save it.
 func (r *Room) Result(p *Player) (FinalResult, bool) {
 	phase, at := r.Phase, r.PhaseStart
-	if r.Mode == ModeChallenge {
+	if r.Mode.OwnPace() {
 		phase, at = p.Phase, r.CreatedAt
 	}
 	if phase != PhaseFinished {

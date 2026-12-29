@@ -3,16 +3,17 @@
 	import { t } from '$lib/translations';
 	import { locale } from '$lib/stores/locale';
 	import { player } from '$lib/stores/player';
-	import { fetchBoard, type Board, type BoardPeriod, type BoardRow, type GameId } from '$lib/api/scores';
+	import { fetchBoard, fetchFriends, type Board, type BoardPeriod, type BoardRow } from '$lib/api/scores';
 	import { GAMES } from '$lib/utils/games';
 	import NicknamePicker from '$lib/components/score/NicknamePicker.svelte';
+	import BoardList from '$lib/components/score/BoardList.svelte';
 	import PlayerCard from '$lib/components/score/PlayerCard.svelte';
 
 	const SHORT = 10;
 	const PERIODS: BoardPeriod[] = ['week', 'all'];
 
 	let period: BoardPeriod = 'week';
-	let game: GameId | '' = '';
+	let friends: BoardRow[] | null = null;
 	let board: Board | null = null;
 	let failed = false;
 	let showAll = false;
@@ -25,14 +26,26 @@
 	$: mine = board?.me && !rows.some((r) => r.id === board?.me?.id) ? board.me : null;
 	$: daysLeft = board ? Math.max(1, Math.ceil((Date.parse(board.resetsAt) - Date.now()) / 86_400_000)) : 0;
 
-	async function load(p: BoardPeriod, g: GameId | '', id: string) {
+	async function load(p: BoardPeriod, id: string) {
 		const n = ++seq;
 		failed = false;
 		try {
-			const b = await fetchBoard(p, g, id);
+			const b = await fetchBoard(p, '', id);
 			if (n === seq) board = b;
 		} catch {
 			if (n === seq) failed = true;
+		}
+	}
+
+	async function loadFriends(token: string | undefined) {
+		if (!token) {
+			friends = null;
+			return;
+		}
+		try {
+			friends = await fetchFriends(token);
+		} catch {
+			// The rest of the page still works.
 		}
 	}
 
@@ -45,9 +58,9 @@
 	});
 
 	// The name is here so that a rename shows up in the list too.
-	$: if (mounted) void (me?.name, load(period, game, myId));
+	$: if (mounted) void (me?.name, load(period, myId));
 
-	const medal = (r: BoardRow) => ['🥇', '🥈', '🥉'][r.rank - 1] ?? `${r.rank}.`;
+	$: if (mounted) loadFriends($player?.token);
 </script>
 
 <svelte:head>
@@ -74,7 +87,20 @@
 			</section>
 		{/if}
 
+		{#if me && friends}
+			<section class="card-game mb-6" data-testid="friends">
+				<h2 class="text-xl font-bold text-sandy-light mt-0 mb-3">{t('scoreboard.friends.title', undefined, L)}</h2>
+				{#if friends.length > 1}
+					<BoardList rows={friends} {myId} />
+				{:else}
+					<p class="text-text-muted mb-4">{t('scoreboard.friends.empty', undefined, L)}</p>
+					<a href="/daily" class="btn-primary inline-block px-8 py-3 font-bold no-underline">⚡ {t('daily.title', undefined, L)}</a>
+				{/if}
+			</section>
+		{/if}
+
 		<section class="card-game" aria-busy={!board && !failed}>
+			<h2 class="text-xl font-bold text-sandy-light mt-0 mb-3">{t('scoreboard.everyone', undefined, L)}</h2>
 			<div class="grid grid-cols-2 gap-2 mb-3" role="group" aria-label={t('scoreboard.period', undefined, L)}>
 				{#each PERIODS as p}
 					<button
@@ -90,20 +116,10 @@
 				{/each}
 			</div>
 
-			<label class="block mb-4">
-				<span class="sr-only">{t('scoreboard.game', undefined, L)}</span>
-				<select class="input-base w-full" bind:value={game}>
-					<option value="">🎮 {t('scoreboard.all_games', undefined, L)}</option>
-					{#each GAMES as g (g.id)}
-						<option value={g.id}>{g.icon} {t(g.title, undefined, L)}</option>
-					{/each}
-				</select>
-			</label>
-
 			{#if failed}
 				<div class="text-center py-8">
 					<p class="text-sandy-light mb-4">{t('score.error.network', undefined, L)}</p>
-					<button type="button" class="btn-secondary px-6 py-3" on:click={() => load(period, game, myId)}>
+					<button type="button" class="btn-secondary px-6 py-3" on:click={() => load(period, myId)}>
 						{t('score.retry', undefined, L)}
 					</button>
 				</div>
@@ -115,32 +131,12 @@
 				<div class="text-center py-8">
 					<div class="text-5xl mb-3" aria-hidden="true">🏁</div>
 					<p class="text-xl font-semibold text-sandy-light mb-4">{t('scoreboard.empty', undefined, L)}</p>
-					<a href={GAMES.find((g) => g.id === game)?.route ?? '/'} class="btn-primary inline-block px-8 py-3 no-underline">
+					<a href="/daily" class="btn-primary inline-block px-8 py-3 no-underline">
 						{t('scoreboard.play', undefined, L)}
 					</a>
 				</div>
 			{:else}
-				<ol class="list-none p-0 m-0" data-testid="board">
-					{#each mine ? [...rows, mine] : rows as r (r.id)}
-						{#if r === mine}
-							<li class="text-center text-text-muted leading-none pb-2" aria-hidden="true">⋯</li>
-						{/if}
-						<li
-							class="flex items-center gap-3 px-3 py-3 mb-2 rounded-xl border-2 {r.id === myId
-								? 'border-warning bg-warning/20'
-								: 'border-transparent bg-white/5'}"
-							aria-current={r.id === myId ? 'true' : undefined}
-						>
-							<span class="w-10 text-center font-bold text-sandy-light flex-shrink-0 {r.rank <= 3 ? 'text-2xl leading-none' : ''}">{medal(r)}</span>
-							<span class="text-2xl leading-none" aria-hidden="true">{r.avatar}</span>
-							<span class="flex-1 min-w-0 font-semibold text-sandy-light leading-tight">
-								<bdi>{r.name}</bdi>
-								{#if r.id === myId}<span class="text-sm font-normal">({t('scoreboard.you', undefined, L)})</span>{/if}
-							</span>
-							<span class="font-bold text-sandy-light">{r.points.toLocaleString(L)}</span>
-						</li>
-					{/each}
-				</ol>
+				<BoardList {rows} {mine} {myId} />
 				{#if board.rows.length > SHORT}
 					<button type="button" class="block mx-auto px-4 py-3 text-accent font-semibold underline" on:click={() => (showAll = !showAll)}>
 						{t(showAll ? 'scoreboard.show_less' : 'scoreboard.show_more', undefined, L)}
@@ -154,6 +150,7 @@
 
 		<details class="card-game mt-6">
 			<summary class="cursor-pointer text-lg font-semibold text-sandy-light py-1">💡 {t('scoreboard.how.title', undefined, L)}</summary>
+			<p class="mt-4 mb-0 text-sandy-light">🔥 {t('scoreboard.how.combo', undefined, L)}</p>
 			<ul class="list-none p-0 mt-4 mb-0">
 				{#each GAMES as g (g.id)}
 					<li class="flex gap-3 py-3 border-t border-white/10">

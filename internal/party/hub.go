@@ -23,6 +23,7 @@ const (
 	liveIdleTTL  = 15 * time.Minute // live room with nobody around
 	liveMaxAge   = 6 * time.Hour
 	challengeTTL = 7 * 24 * time.Hour
+	dailyTTL     = 48 * time.Hour // long enough to finish and save yesterday's
 	tickEvery    = 200 * time.Millisecond
 	sweepEvery   = time.Minute
 	persistEvery = 10 * time.Second
@@ -94,7 +95,7 @@ func (h *Hub) Create(mode Mode, game, region, name string) (*Room, *Player, erro
 	}
 	r := newRoom(code, mode, game, region, qs, now)
 	h.rooms[code] = r
-	if mode == ModeChallenge {
+	if mode.OwnPace() {
 		h.dirty = true
 	}
 	h.mu.Unlock()
@@ -139,7 +140,7 @@ func (h *Hub) Tick() {
 	now := h.now()
 	for _, r := range h.snapshot() {
 		r.Lock()
-		if r.Tick(now) && r.Mode == ModeChallenge {
+		if r.Tick(now) && r.Mode.OwnPace() {
 			h.MarkDirty()
 		}
 		r.Unlock()
@@ -153,8 +154,8 @@ func (h *Hub) Sweep() int {
 	for _, r := range h.snapshot() {
 		r.Lock()
 		expired := false
-		if r.Mode == ModeChallenge {
-			expired = now.Sub(r.CreatedAt) > challengeTTL
+		if r.Mode.OwnPace() {
+			expired = r.expired(now)
 		} else {
 			expired = now.Sub(r.CreatedAt) > liveMaxAge ||
 				(!r.anyoneConnected(now) && now.Sub(r.LastChanged) > liveIdleTTL)
@@ -167,7 +168,7 @@ func (h *Hub) Sweep() int {
 	if len(drop) > 0 {
 		h.mu.Lock()
 		for _, c := range drop {
-			if r := h.rooms[c]; r != nil && r.Mode == ModeChallenge {
+			if r := h.rooms[c]; r != nil && r.Mode.OwnPace() {
 				h.dirty = true
 			}
 			delete(h.rooms, c)
@@ -228,7 +229,7 @@ func (h *Hub) load() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for _, r := range rooms {
-		if r.Mode != ModeChallenge || now.Sub(r.CreatedAt) > challengeTTL || len(r.Questions) == 0 {
+		if !r.Mode.OwnPace() || r.expired(now) || len(r.Questions) == 0 {
 			continue
 		}
 		r.changed = make(chan struct{})
@@ -252,7 +253,7 @@ func (h *Hub) Save() {
 	h.dirty = false
 	var rooms []*Room
 	for _, r := range h.rooms {
-		if r.Mode == ModeChallenge {
+		if r.Mode.OwnPace() {
 			rooms = append(rooms, r)
 		}
 	}

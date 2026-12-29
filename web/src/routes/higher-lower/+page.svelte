@@ -11,7 +11,8 @@
 	import { fetchCountriesListForLocale } from '$lib/utils/countriesLoader';
 	import { getCountryNameForLocale } from '$lib/utils/countryNames';
 	import GamePoints from '$lib/components/score/GamePoints.svelte';
-	import { compactNumber } from '$lib/utils/games';
+	import ScoreChase from '$lib/components/score/ScoreChase.svelte';
+	import { compactNumber, POINTS_HIGHER_LOWER, POINTS_HIGHER_LOWER_MAX } from '$lib/utils/games';
 	import { t } from '$lib/translations';
 	import { locale } from '$lib/stores/locale';
 
@@ -332,7 +333,7 @@
 			
 			<!-- Score Display -->
 			<div class="score-overlay score-left">
-				<span>{highScoreText}: {highScore}</span>
+				<ScoreChase game="higher-lower" points={Math.min(POINTS_HIGHER_LOWER_MAX, score * POINTS_HIGHER_LOWER)} />
 			</div>
 			<div class="score-overlay score-right">
 				<span>{scoreLabelText}</span>
@@ -592,15 +593,20 @@
 		position: absolute;
 		bottom: 1.5rem;
 		padding: 0.5rem 1rem;
-		background: rgba(0, 0, 0, 0.5);
+		background: var(--color-surface);
 		border-radius: 0.5rem;
-		color: white;
+		color: var(--color-text-light);
 		font-weight: 600;
 		z-index: 10;
 	}
 	
 	.score-left {
 		left: 1.5rem;
+		max-width: min(28rem, 60vw);
+	}
+
+	.score-left :global([data-testid='chase']) {
+		margin-top: 0;
 	}
 	
 	.score-right {

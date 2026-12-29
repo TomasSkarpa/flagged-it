@@ -29,6 +29,7 @@ type View struct {
 	Players     []PlayerView  `json:"players"`
 	Question    *QuestionView `json:"question,omitempty"`
 	Reveal      *RevealView   `json:"reveal,omitempty"`
+	Rival       *RivalView    `json:"rival,omitempty"` // daily: the player to beat
 	Version     uint64        `json:"version"`
 }
 
@@ -109,7 +110,7 @@ func (r *Room) View(p *Player, locale string, l Lookup, now time.Time) View {
 	// Which round and phase this player is in.
 	phase, round := r.Phase, r.Round
 	var start, end time.Time
-	if r.Mode == ModeChallenge {
+	if r.Mode.OwnPace() {
 		phase, round = p.Phase, p.Round
 		if phase == PhaseQuestion {
 			start = p.StartedAt
@@ -141,6 +142,12 @@ func (r *Room) View(p *Player, locale string, l Lookup, now time.Time) View {
 		if phase == PhaseReveal {
 			v.Reveal = revealView(q, locale, l)
 		}
+	}
+
+	if r.Mode == ModeDaily {
+		// Thousands can play: the list is in Daily, not in every view.
+		v.Rival, v.Players = r.rivalView(p), []PlayerView{}
+		return v
 	}
 
 	for _, pl := range r.ranked() {

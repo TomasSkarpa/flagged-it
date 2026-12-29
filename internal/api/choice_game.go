@@ -29,6 +29,8 @@ type ChoiceSession struct {
 	SessionID     string
 	Score         int
 	Total         int
+	Run           int // right answers in a row
+	Bonus         int // points for combos
 	Region        string
 	Locale        string
 	Typed         bool // the player types answers instead of picking one of four
@@ -39,6 +41,14 @@ type ChoiceSession struct {
 }
 
 func (s *ChoiceSession) finished() bool { return s.Total >= choiceRounds }
+
+// points is what the game is worth so far.
+func (s *ChoiceSession) points() int {
+	if s.Typed {
+		return s.Score*pointsChoiceTyped + s.Bonus
+	}
+	return s.Score*pointsChoice + s.Bonus
+}
 
 type choiceGame struct {
 	mu       *sync.Mutex
@@ -358,9 +368,16 @@ func (g *choiceGame) Answer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Total++
+	bonus := 0
 	if correct {
 		s.Score++
+		if s.Run++; s.Run >= comboFrom {
+			bonus = pointsCombo
+		}
+	} else {
+		s.Run = 0
 	}
+	s.Bonus += bonus
 	s.Current = nil
 
 	reply := g.reveal(q, s.Locale)
@@ -368,6 +385,9 @@ func (g *choiceGame) Answer(w http.ResponseWriter, r *http.Request) {
 	reply["score"] = s.Score
 	reply["total"] = s.Total
 	reply["finished"] = s.finished()
+	reply["run"] = s.Run
+	reply["bonus"] = bonus
+	reply["points"] = s.points()
 	s.LastID, s.LastReply = q.ID, reply
 	writeJSON(w, http.StatusOK, reply)
 }

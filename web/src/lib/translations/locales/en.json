@@ -1067,14 +1067,6 @@
     "value": "All time",
     "_context": "Leaderboard tab: all points ever collected."
   },
-  "scoreboard.game": {
-    "value": "Game",
-    "_context": "Screen reader label for the game filter."
-  },
-  "scoreboard.all_games": {
-    "value": "All games",
-    "_context": "First option of the game filter on the leaderboard."
-  },
   "scoreboard.you": {
     "value": "you",
     "_context": "Marks the player's own row on the leaderboard, in brackets."
@@ -1158,14 +1150,6 @@
   "score.open_board": {
     "value": "See the leaderboard",
     "_context": "Link to the leaderboard after a game."
-  },
-  "score.save": {
-    "value": "Save my points",
-    "_context": "Button for a visitor without a profile; opens nickname choices."
-  },
-  "score.save_hint": {
-    "value": "Pick a nickname and join the leaderboard.",
-    "_context": "Explains the Save my points button."
   },
   "score.retry": {
     "value": "Try again",
@@ -1311,14 +1295,6 @@
     "value": "Collect 2000 points.",
     "_context": "How to get the 2000 points badge."
   },
-  "home.leaderboard.title": {
-    "value": "Collect points and climb the leaderboard",
-    "_context": "Banner on the home page that leads to the leaderboard."
-  },
-  "home.leaderboard.description": {
-    "value": "Every game counts. A new race starts every Monday.",
-    "_context": "Text under the leaderboard banner on the home page."
-  },
   "home.game.best": {
     "value": "Best: {{.Points}}",
     "_context": "Player's best points in this game, on the game card."
@@ -1406,5 +1382,129 @@
   "region.southeast_europe": {
     "value": "Southeast Europe",
     "_context": "Part of Europe a country lies in."
+  },
+  "daily.title": {
+    "value": "Today's challenge",
+    "_context": "Name of the daily quiz: one short quiz a day, the same for everyone."
+  },
+  "daily.description": {
+    "value": "5 questions, the same for everyone. You have one try.",
+    "_context": "Under the title of the daily quiz."
+  },
+  "daily.start": {
+    "value": "Start",
+    "_context": "Button that starts the daily quiz."
+  },
+  "daily.continue": {
+    "value": "Continue",
+    "_context": "Button that goes on with a quiz the player has already begun."
+  },
+  "daily.results": {
+    "value": "See results",
+    "_context": "Button that opens the results of today's quiz."
+  },
+  "daily.vs": {
+    "value": "{{.Name}} challenges you!",
+    "_context": "Shown when a friend sent the link. Name is a nickname such as Turbo Panda."
+  },
+  "daily.vs_score": {
+    "value": "Score to beat: {{.Score}}",
+    "_context": "Under 'Turbo Panda challenges you!'."
+  },
+  "daily.rank": {
+    "value": "Number {{.Rank}} of {{.Players}} today",
+    "_context": "The player's place in today's quiz."
+  },
+  "daily.first": {
+    "value": "You are the first one today!",
+    "_context": "The player is the only one who has finished today's quiz."
+  },
+  "daily.won": {
+    "value": "You beat {{.Name}}!",
+    "_context": "Result against another player. Name is a nickname."
+  },
+  "daily.lost": {
+    "value": "{{.Name}} was better this time.",
+    "_context": "Result against another player. Name is a nickname."
+  },
+  "daily.draw": {
+    "value": "Same score as {{.Name}}!",
+    "_context": "Result against another player. Name is a nickname."
+  },
+  "daily.next": {
+    "value": "Next challenge in {{.Time}}",
+    "_context": "Countdown. Time looks like 5:12 (hours:minutes)."
+  },
+  "daily.share": {
+    "value": "Challenge a friend",
+    "_context": "Button that shares the result with a link."
+  },
+  "daily.share_text": {
+    "value": "Flagged It, today's challenge: {{.Score}} points. Can you beat me?",
+    "_context": "Message sent to a friend together with a link."
+  },
+  "daily.list_friends": {
+    "value": "You and your friends today",
+    "_context": "Heading of a list of scores."
+  },
+  "daily.list_top": {
+    "value": "Best today",
+    "_context": "Heading of a list of the best scores today."
+  },
+  "target.to_go": {
+    "value": "{{.Name}} has {{.Points}}. {{.ToGo}} to go!",
+    "_context": "During a game: another player's score and how many points are missing to reach it."
+  },
+  "target.passed": {
+    "value": "You passed {{.Name}}!",
+    "_context": "During a game: the player now has more points than somebody else."
+  },
+  "target.self": {
+    "value": "Your best is {{.Points}}. {{.ToGo}} to go!",
+    "_context": "During a game: the player's own best score and how many points are missing."
+  },
+  "target.self_passed": {
+    "value": "Your new best score!",
+    "_context": "During a game: the player has just beaten their own best score."
+  },
+  "combo.label": {
+    "value": "{{.Count}} in a row",
+    "_context": "Right answers in a row, next to a flame."
+  },
+  "score.save_as": {
+    "value": "Save as {{.Name}}",
+    "_context": "Button. Name is a ready-made nickname such as Turbo Panda."
+  },
+  "score.other_name": {
+    "value": "Another name",
+    "_context": "Small button that offers another nickname."
+  },
+  "scoreboard.week.title": {
+    "value": "Your week",
+    "_context": "Heading above seven days with points."
+  },
+  "scoreboard.friends.title": {
+    "value": "You and your friends",
+    "_context": "Heading of a list with points this week."
+  },
+  "scoreboard.friends.empty": {
+    "value": "Send today's challenge to a friend. When they play it, you will see each other here.",
+    "_context": "Shown when the player has no friends in the list yet."
+  },
+  "scoreboard.everyone": {
+    "value": "Everyone",
+    "_context": "Heading of the list of all players."
+  },
+  "scoreboard.how.daily": {
+    "value": "Up to 100 points. Answer right and fast.",
+    "_context": "How points work in the daily quiz."
+  },
+  "scoreboard.how.combo": {
+    "value": "Combo: from the third right answer in a row, each one gives 5 extra points.",
+    "_context": "How combos work in the flag, shape and capital games."
+  },
+  "target.self_draw": {
+    "value": "Same as your best score!",
+    "_context": "During a game: the player has exactly as many points as in their best game."
   }
 }

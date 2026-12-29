@@ -147,7 +147,9 @@
 			{#if view.phase === 'question'}
 				<span class="font-bold stat-number {seconds <= 5 ? 'text-error' : 'text-sandy-light'}" data-testid="timer">⏱ {seconds}s</span>
 			{/if}
-			<span class="font-bold stat-number text-sandy-light">{view.you.score} {t('party.points', undefined, L)}</span>
+			{#if !view.rival}
+				<span class="font-bold stat-number text-sandy-light">{view.you.score} {t('party.points', undefined, L)}</span>
+			{/if}
 		</div>
 	</div>
 	<div class="w-full h-2 bg-white/10 rounded-full overflow-hidden border border-white/20">
@@ -156,6 +158,17 @@
 			style="width: {view.phase === 'question' ? (left / duration) * 100 : 0}%; transition: width 0.1s linear"
 		></div>
 	</div>
+	{#if view.rival}
+		<div class="flex items-center justify-between gap-3 mt-3 font-semibold text-sandy-light" data-testid="rival">
+			<span class="px-3 py-1 rounded-full border {view.you.score > view.rival.score ? 'border-warning bg-warning/20' : 'border-white/20'}">
+				<span class="inline-block first-letter:uppercase">{t('scoreboard.you', undefined, L)}</span> <span class="stat-number">{view.you.score}</span>
+			</span>
+			<span aria-hidden="true">⚔️</span>
+			<span class="px-3 py-1 rounded-full border min-w-0 {view.rival.score > view.you.score ? 'border-warning bg-warning/20' : 'border-white/20'}">
+				<span aria-hidden="true">{view.rival.avatar}</span> <bdi>{view.rival.name}</bdi> <span class="stat-number">{view.rival.score}</span>
+			</span>
+		</div>
+	{/if}
 </div>
 
 <div class="card-game relative overflow-hidden mt-4" data-testid="round-card" data-kind={q.kind}>

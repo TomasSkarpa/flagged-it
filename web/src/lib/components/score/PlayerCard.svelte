@@ -5,6 +5,7 @@
 	import { player } from '$lib/stores/player';
 	import type { Player } from '$lib/api/scores';
 	import { BADGES } from '$lib/utils/games';
+	import WeekBars from './WeekBars.svelte';
 	import NicknamePicker from './NicknamePicker.svelte';
 
 	export let me: Player;
@@ -89,6 +90,13 @@
 			👑 {t('score.leading', undefined, L)}
 		{/if}
 	</p>
+
+	{#if me.weekPoints > 0 && me.weekDays}
+		<div class="mt-5 pt-4 border-t border-white/10">
+			<h3 class="text-base font-semibold text-sandy-light mt-0 mb-2">{t('scoreboard.week.title', undefined, L)}</h3>
+			<WeekBars days={me.weekDays} />
+		</div>
+	{/if}
 
 	<div class="mt-5 pt-4 border-t border-white/10">
 		<h3 class="text-base font-semibold text-sandy-light mt-0 mb-3">

@@ -34,6 +34,8 @@
 	let selectedAnswer: string | null = null;
 	let correctAnswer: string = '';
 	let score = 0;
+	let points = 0;
+	let run = 0; // right answers in a row
 	let total = 0;
 	let isLoading = false;
 	let error: string | null = null;
@@ -112,6 +114,8 @@
 		error = null;
 		gameFinished = false;
 		score = 0;
+		points = 0;
+		run = 0;
 		total = 0;
 		selectedRegion = event.detail.region || '';
 		guessInput = '';
@@ -146,6 +150,8 @@
 			const correctCountry = currentQuestion.options.find(c => c.cca2 === result.correctCca2);
 			correctAnswer = correctCountry ? getCountryNameForLocale(correctCountry) : result.correctName;
 			score = result.score;
+			points = result.points;
+			run = result.run;
 			total = result.total;
 			showFeedback = true;
 			
@@ -239,6 +245,8 @@
 			const correctCountry = allCountries.find(c => c.cca2 === result.correctCca2);
 			correctAnswer = correctCountry ? getCountryNameForLocale(correctCountry) : result.correctName;
 			score = result.score;
+			points = result.points;
+			run = result.run;
 			total = result.total;
 			showFeedback = true;
 			guessInput = '';
@@ -276,6 +284,8 @@
 		currentQuestion = null;
 		sessionId = null;
 		score = 0;
+		points = 0;
+		run = 0;
 		total = 0;
 		selectedAnswer = null;
 		showFeedback = false;
@@ -324,6 +334,9 @@
 				{total}
 				currentRound={calculateCurrentRound(showFeedback ? total - 1 : total, totalRounds)}
 				{totalRounds}
+				game="shape"
+				{points}
+				{run}
 			/>
 			
 			<GameContainer

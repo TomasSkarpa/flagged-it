@@ -3,6 +3,7 @@
 	import Keyboard, { layoutLetters } from '$lib/components/ui/Keyboard.svelte';
 	import type { KeyboardLayout, KeyState } from '$lib/components/ui/keyboardTypes';
 	import { guessHangman, nextHangman, startHangman, type HangmanView } from '$lib/api/hangmanGame';
+	import { POINTS_ROUND } from '$lib/utils/games';
 	import { t } from '$lib/translations';
 	import { locale } from '$lib/stores/locale';
 	import { getKeyboardLayoutForLocale } from '$lib/utils/keyboardLayout';
@@ -159,6 +160,8 @@
 				total={view.total}
 				currentRound={calculateCurrentRound(view.roundOver ? view.total - 1 : view.total, ROUNDS)}
 				totalRounds={ROUNDS}
+				game="hangman"
+				points={view.score * POINTS_ROUND}
 			/>
 
 			<GameContainer question={t('game.hangman.guess_country', undefined, L)} {showFeedback} {isCorrect} {customMessage} {error}>

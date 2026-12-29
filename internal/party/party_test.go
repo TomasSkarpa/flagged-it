@@ -365,3 +365,40 @@ func contains(xs []string, x string) bool {
 	}
 	return false
 }
+
+func TestDailyIsNewEveryDay(t *testing.T) {
+	h, c := newTestHub("")
+	h.persistPath = t.TempDir() + "/rooms.json"
+	a, err := h.Daily()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := h.Daily(); b != a {
+		t.Error("two rooms on one day")
+	}
+	a.Lock()
+	p, _ := a.JoinDaily("Turbo Panda", "🐼", "", "", c.t)
+	_ = a.Start(p, c.t)
+	a.Unlock()
+	h.MarkDirty()
+	h.Save()
+	h2, _ := newTestHub("")
+	h2.now, h2.persistPath = h.now, h.persistPath
+	h2.load()
+	if b, _ := h2.Daily(); b.PlayerByToken(p.Token) == nil || b.PlayerByToken(p.Token).Avatar != "🐼" {
+		t.Error("today's challenge didn't survive a restart")
+	}
+	c.t = c.t.Add(24 * time.Hour)
+	if b, _ := h.Daily(); b == a || b.Code == a.Code {
+		t.Error("same challenge the next day")
+	}
+	h.Sweep()
+	if h.Get(a.Code) == nil {
+		t.Error("yesterday's room is gone too early")
+	}
+	c.t = c.t.Add(48 * time.Hour)
+	h.Sweep()
+	if h.Get(a.Code) != nil {
+		t.Error("old room was kept")
+	}
+}

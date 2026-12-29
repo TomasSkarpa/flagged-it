@@ -6,7 +6,7 @@ import (
 )
 
 // Languages with translated facts.
-var locales = strings.Fields("ar cs da de es fr hu id ru zh")
+var locales = strings.Fields("ar cs da de el es fi fil fr he hi hr hu id it ja ko ms nb nl pl pt ro ru sk sv sw th tr uk vi zh")
 
 // Every fact the games can show has a translation, and none names its country.
 func TestFactsInEveryLanguage(t *testing.T) {

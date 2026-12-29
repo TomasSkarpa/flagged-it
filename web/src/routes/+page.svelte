@@ -109,7 +109,7 @@
 </script>
 
 <svelte:head>
-	<title>{heroTitle} - Country Guessing Games</title>
+	<title>{heroTitle} - {t('home.document_title', undefined, currentLocale)}</title>
 	<meta name="description" content={heroDescription} />
 </svelte:head>
 

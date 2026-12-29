@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { t } from '$lib/translations';
+	import { locale } from '$lib/stores/locale';
 	import { theme, type Theme } from '$lib/stores/theme';
 	import { activeDropdown, toggleDropdown as toggleDropdownStore, closeDropdown } from '$lib/stores/dropdown';
 	import { onMount, onDestroy } from 'svelte';
@@ -9,10 +11,10 @@
 	let displayedIconIndex = 0;
 	let isAnimating = false;
 	
-	const themes: { value: Theme; label: string; icon: string }[] = [
-		{ value: 'light', label: 'Light', icon: '☀️' },
-		{ value: 'dark', label: 'Dark', icon: '🌙' },
-		{ value: 'system', label: 'System', icon: '💻' }
+	const themes: { value: Theme; icon: string }[] = [
+		{ value: 'light', icon: '☀️' },
+		{ value: 'dark', icon: '🌙' },
+		{ value: 'system', icon: '💻' }
 	];
 	
 	function toggleDropdown() {
@@ -230,7 +232,7 @@
 		on:click|stopPropagation={toggleDropdown}
 		on:mouseenter={handleMouseEnter}
 		on:mouseleave={handleMouseLeave}
-		aria-label="Select theme"
+		aria-label={t('nav.select_theme', undefined, $locale)}
 		aria-expanded={isOpen}
 	>
 		<span class="theme-icon-wrapper">
@@ -270,7 +272,7 @@
 					on:click|stopPropagation={() => selectTheme(themeOption.value)}
 				>
 					<span class="option-icon">{themeOption.icon}</span>
-					<span class="option-label">{themeOption.label}</span>
+					<span class="option-label">{t(`theme.${themeOption.value}`, undefined, $locale)}</span>
 					{#if $theme === themeOption.value}
 						<svg class="check-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 							<polyline points="20 6 9 17 4 12"></polyline>

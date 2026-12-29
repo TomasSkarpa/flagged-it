@@ -69,6 +69,24 @@
 	$: formattedFact = currentFact && currentFact.trim() !== '' ? formatFact(currentFact) : '';
 	$: hasFact = currentFact && currentFact.trim() !== '' && formattedFact && formattedFact.trim() !== '';
 
+	// The page language changed during a round: get the same fact in it. After an
+	// answer there is nothing to do, the next fact comes in the new language.
+	let factLocale = '';
+	$: roundOver = isCorrect === true || triesLeft === 0;
+	$: if (sessionId && gameStarted && !isLoading && currentLocale !== factLocale) translateFact(currentLocale);
+
+	async function translateFact(to: string) {
+		factLocale = to;
+		if (!sessionId || roundOver) return;
+		const [id, number] = [sessionId, factNumber];
+		try {
+			const result = await nextRound(id);
+			if (id === sessionId && number === factNumber && to === factLocale && !roundOver) currentFact = result.currentFact;
+		} catch (err) {
+			console.warn('Could not translate the fact:', err);
+		}
+	}
+
 	let countriesFetchSeq = 0;
 	$: if (browser && currentLocale) {
 		const seq = ++countriesFetchSeq;
@@ -111,6 +129,7 @@
 			? { roundCount: event.detail.roundCount }
 			: undefined;
 		try {
+			factLocale = currentLocale;
 			const result = await startFactsGame(opts);
 			
 			// Set gameStarted first to ensure proper state
@@ -267,6 +286,7 @@
 		correctCountryName = '';
 
 		try {
+			factLocale = currentLocale;
 			const result = await nextRoundWithRetry(sessionId);
 			currentFact = result.currentFact;
 			factNumber = result.factNumber;
@@ -432,9 +452,6 @@
 								<div class="text-xl md:text-2xl text-sandy-light font-medium leading-relaxed text-center whitespace-normal break-words">
 									{@html formattedFact}
 								</div>
-								{#if currentLocale !== 'en'}
-									<p class="text-center text-sm text-text-muted mt-3 mb-0">{t('game.facts.english_only', undefined, currentLocale)}</p>
-								{/if}
 							</div>
 						{:else}
 							<div class="text-center py-4 w-full">

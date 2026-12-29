@@ -8,6 +8,7 @@
 	import type { Country } from '$lib/types';
 	import { t } from '$lib/translations';
 	import { locale } from '$lib/stores/locale';
+	import { languageName, subregionName } from '$lib/utils/localNames';
 	import { activeDropdown, toggleDropdown, closeDropdown } from '$lib/stores/dropdown';
 
 	let countries: Country[] = [];
@@ -254,16 +255,12 @@
 	}
 
 	function formatNumber(num: number): string {
-		return new Intl.NumberFormat().format(num);
+		return new Intl.NumberFormat(currentLocale).format(num);
 	}
 
 	function formatArea(area: number): string {
-		if (area >= 1_000_000) {
-			return `${(area / 1_000_000).toFixed(2)}M km²`;
-		} else if (area >= 1_000) {
-			return `${(area / 1_000).toFixed(1)}K km²`;
-		}
-		return `${formatNumber(area)} km²`;
+		const compact = new Intl.NumberFormat(currentLocale, { notation: 'compact', maximumFractionDigits: 1 });
+		return `${compact.format(area)} km²`;
 	}
 
 	// Sort option translations
@@ -339,7 +336,7 @@
 								bind:this={sortButtonRef}
 								on:click|stopPropagation={toggleSortDropdown}
 								class="px-3 py-2 rounded-lg border-2 transition-all bg-white/5 border-white/20 text-text-muted hover:border-accent text-sm flex items-center gap-2 md:min-w-[200px]"
-								aria-label="Select sort option"
+								aria-label={t('library.sort.label', undefined, currentLocale)}
 								aria-expanded={isSortDropdownOpen}
 							>
 								<span class="flex-1 text-left">{sortOptions[sortValue]}</span>
@@ -592,7 +589,7 @@
 						<div class="rounded-lg p-4 flex items-center justify-center">
 							<img
 								src="/assets/twemoji_flags_cca2/{selectedCountry.cca2}.svg"
-								alt="{selectedCountry.name.common} flag"
+								alt={selectedCountry.name.common}
 								class="w-32 h-auto rounded"
 								loading="eager"
 								decoding="async"
@@ -600,7 +597,9 @@
 						</div>
 					</div>
 					<div class="flex-1">
-						<p class="text-text-muted mb-4">{selectedCountry.name.official}</p>
+						{#if currentLocale === 'en'}
+							<p class="text-text-muted mb-4">{selectedCountry.name.official}</p>
+						{/if}
 						<div class="grid grid-cols-2 gap-4">
 							<div>
 								<p class="text-xs text-text-muted uppercase tracking-wide mb-1">{codeLabel}</p>
@@ -646,7 +645,7 @@
 				<div>
 					<p class="text-sm font-semibold text-text-muted uppercase tracking-wide mb-2">{subregionLabel}</p>
 					<div class="card-variant-subtle stat-value-container">
-						<p class="text-lg text-sandy-light">{selectedCountry.subregion}</p>
+						<p class="text-lg text-sandy-light">{subregionName(selectedCountry.subregion, currentLocale)}</p>
 					</div>
 				</div>
 			{/if}
@@ -659,7 +658,7 @@
 						<div class="flex flex-wrap gap-2">
 							{#each Object.entries(selectedCountry.languages) as [code, name]}
 								<span class="px-3 py-1 bg-primary/20 border border-primary/30 rounded-lg text-sm text-sandy-light">
-									{name}
+									{languageName(code, name, currentLocale)}
 								</span>
 							{/each}
 						</div>
@@ -673,7 +672,7 @@
 					<p class="text-sm font-semibold text-text-muted uppercase tracking-wide mb-2">{locationLabel}</p>
 					<div class="card-variant-subtle stat-value-container">
 						<p class="text-sandy-light">
-							{selectedCountry.latlng[0].toFixed(4)}°N, {selectedCountry.latlng[1].toFixed(4)}°E
+							{Math.abs(selectedCountry.latlng[0]).toFixed(2)}° {selectedCountry.latlng[0] < 0 ? 'S' : 'N'}, {Math.abs(selectedCountry.latlng[1]).toFixed(2)}° {selectedCountry.latlng[1] < 0 ? 'W' : 'E'}
 						</p>
 					</div>
 				</div>

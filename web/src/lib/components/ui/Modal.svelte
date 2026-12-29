@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { t } from '$lib/translations';
+	import { locale } from '$lib/stores/locale';
 	export let open = false;
 	export let title = '';
 	export let onClose: (() => void) | null = null;
@@ -34,7 +36,7 @@
 			class="absolute inset-0 w-full h-full cursor-default"
 			on:click={handleBackdropClick}
 			on:keydown={handleKeydown}
-			aria-label="Close modal"
+			aria-label={t('common.close', undefined, $locale)}
 			tabindex="-1"
 		></button>
 		<!-- svelte-ignore a11y-no-noninteractive-element-interactions -->
@@ -47,7 +49,7 @@
 					<button
 						on:click={handleClose}
 						class="btn-icon p-2 flex-shrink-0"
-						aria-label="Close modal"
+						aria-label={t('common.close', undefined, $locale)}
 					>
 						✕
 					</button>

@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"time"
 
+	"flagged-it/internal/data"
 	"flagged-it/internal/data/models"
 )
 
@@ -172,7 +173,7 @@ func questionView(q *Question, code string, round int, locale string, l Lookup) 
 		qv.FlagURL = flagURL(q.Subject)
 		qv.GuessableID = q.GuessableID
 	case KindFact:
-		qv.Fact = q.Fact
+		qv.Fact = data.FactIn(q.Fact, locale)
 	case KindCompare:
 		qv.Metric = q.Metric
 	}

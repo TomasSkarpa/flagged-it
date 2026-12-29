@@ -858,7 +858,7 @@ func (h *FactsGameHandler) StartGame(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
 		"sessionId":   sessionID,
-		"currentFact": currentFact,
+		"currentFact": data.FactIn(currentFact, locale),
 		"factNumber":  state.CurrentFact,
 		"triesLeft":   state.TriesLeft,
 		"score":       state.Score,
@@ -925,7 +925,7 @@ func (h *FactsGameHandler) SubmitGuess(w http.ResponseWriter, r *http.Request) {
 	for i, entry := range result.GuessHistory {
 		var factText string
 		if entry.Fact != "" {
-			factText = entry.Fact
+			factText = data.FactIn(entry.Fact, locale)
 		}
 
 		// Determine if this guess was correct
@@ -965,7 +965,7 @@ func (h *FactsGameHandler) SubmitGuess(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			state := session.Logic.GetState()
 			nextFactNumber = state.CurrentFact
-			nextFact = fact
+			nextFact = data.FactIn(fact, locale)
 		}
 	}
 
@@ -1009,6 +1009,7 @@ func (h *FactsGameHandler) NextRound(w http.ResponseWriter, r *http.Request) {
 
 	var req struct {
 		SessionID string `json:"sessionId"`
+		Locale    string `json:"locale"`
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -1022,8 +1023,14 @@ func (h *FactsGameHandler) NextRound(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Start a new round. When one is already in play (the last reply got lost),
-	// send its fact again.
+	locale := req.Locale
+	if locale == "" {
+		locale = session.Locale
+	}
+	session.Locale = locale
+
+	// Start a new round. When one is already in play (the last reply got lost, or
+	// the player changed the language), send its fact again.
 	currentFact := session.Logic.GetState().CurrentFactText
 	if err := session.Logic.NewRound(); err == nil {
 		if currentFact, err = session.Logic.GetCurrentFact(); err != nil {
@@ -1040,7 +1047,7 @@ func (h *FactsGameHandler) NextRound(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
 		"sessionId":   req.SessionID,
-		"currentFact": currentFact,
+		"currentFact": data.FactIn(currentFact, locale),
 		"factNumber":  state.CurrentFact,
 		"triesLeft":   state.TriesLeft,
 		"score":       state.Score,
@@ -1093,7 +1100,7 @@ func (h *FactsGameHandler) Skip(w http.ResponseWriter, r *http.Request) {
 	for _, entry := range result.GuessHistory {
 		var factText string
 		if entry.Fact != "" {
-			factText = entry.Fact
+			factText = data.FactIn(entry.Fact, locale)
 		}
 
 		// Skip entries are not correct

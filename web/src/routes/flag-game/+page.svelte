@@ -326,7 +326,7 @@
 					{/if}
 					<img 
 						src={currentQuestion.flagUrl} 
-						alt="Country flag" 
+						alt={t('game.flag.alt', undefined, currentLocale)} 
 						class="w-full max-w-80 h-auto relative {flagImageLoaded ? 'opacity-100' : 'opacity-0'} transition-opacity duration-200"
 						on:load={() => flagImageLoaded = true}
 						on:error={() => flagImageLoaded = true}

@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"flagged-it/internal/data"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -337,8 +338,12 @@ func TestFactsCannotBeSkippedForFree(t *testing.T) {
 	seen := map[string]bool{}
 	for i := 1; i <= factsRounds; i++ {
 		c, fact := l.GetState().CurrentCountry, l.GetState().CurrentFactText
-		if _, out := call(t, h.NextRound, map[string]any{"sessionId": sid}); out["currentFact"] != fact || l.GetState().CurrentCountry != c {
-			t.Fatalf("round %d could be skipped: %v", i, out)
+		// Asking again gives the same fact, in the language of the page.
+		for _, locale := range []string{"de", "cs"} {
+			_, out := call(t, h.NextRound, map[string]any{"sessionId": sid, "locale": locale})
+			if out["currentFact"] != data.FactIn(fact, locale) || out["currentFact"] == fact || l.GetState().CurrentCountry != c {
+				t.Fatalf("round %d could be skipped: %v", i, out)
+			}
 		}
 		if seen[c.CCA2] {
 			t.Error("the same country twice")

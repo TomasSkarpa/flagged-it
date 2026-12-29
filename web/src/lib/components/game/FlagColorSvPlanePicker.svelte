@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { t } from '$lib/translations';
+	import { locale } from '$lib/stores/locale';
 	import { hsvToRgb } from '$lib/utils/colorHsv';
 
 	export let hue = 200;
@@ -60,7 +62,7 @@
 
 <div
 	class="flag-color-svplane flex flex-col items-center gap-4 touch-manipulation select-none {rootClass} mx-auto"
-	aria-label="Saturation and brightness plane with hue"
+	aria-label={['hue', 'saturation', 'value'].map((k) => t(`game.flag_color.${k}`, undefined, $locale)).join(', ')}
 >
 	<div class="relative w-full aspect-[4/3] {planeMaxH} rounded-2xl border border-white/15 shadow-inner overflow-hidden">
 		<div

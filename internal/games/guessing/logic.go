@@ -13,6 +13,7 @@ type State struct {
 	CurrentCountry *models.Country
 	Guesses        []GuessEntry
 	IsComplete     bool
+	GaveUp         bool
 }
 
 // GuessEntry represents a single guess with feedback
@@ -34,19 +35,17 @@ type ComparisonResult struct {
 
 // Logic handles the game logic for country guessing
 type Logic struct {
-	countries  []models.Country
-	state      *State
-	roundCount int
+	countries []models.Country
+	state     *State
 }
 
 // NewLogic creates a new guessing game logic instance
-func NewLogic(countries []models.Country, maxRounds int) *Logic {
+func NewLogic(countries []models.Country) *Logic {
 	return &Logic{
 		countries: countries,
 		state: &State{
 			Guesses: []GuessEntry{},
 		},
-		roundCount: maxRounds,
 	}
 }
 
@@ -85,6 +84,13 @@ func (l *Logic) MakeGuess(guessCountryName string, locale string) (*GuessResult,
 			IsValidGuess: false,
 			Error:        "Country not found",
 		}, nil
+	}
+
+	// The same country twice tells nothing new: don't count it.
+	for _, g := range l.state.Guesses {
+		if g.Country.CCA2 == guessedCountry.CCA2 {
+			return &GuessResult{Repeated: true, Error: "Country already guessed"}, nil
+		}
 	}
 
 	// Server-side validation: check if correct
@@ -126,10 +132,17 @@ func (l *Logic) MakeGuess(guessCountryName string, locale string) (*GuessResult,
 	return result, nil
 }
 
-// Reset resets the game state
-func (l *Logic) Reset() {
-	l.state.Guesses = []GuessEntry{}
-	l.state.IsComplete = false
+// GiveUp ends the game without a win.
+func (l *Logic) GiveUp() error {
+	if l.state.IsComplete {
+		return ErrGameComplete
+	}
+	if l.state.CurrentCountry == nil {
+		return ErrGameNotStarted
+	}
+	l.state.IsComplete = true
+	l.state.GaveUp = true
+	return nil
 }
 
 // compareValue compares two values and returns feedback
@@ -183,6 +196,7 @@ func (l *Logic) findCountry(name string, locale string) *models.Country {
 // GuessResult represents the result of a guess (server response)
 type GuessResult struct {
 	IsValidGuess   bool
+	Repeated       bool // this country was guessed before
 	IsCorrect      bool
 	Error          string
 	GuessEntry     GuessEntry

@@ -552,3 +552,30 @@ func (r *Room) VisibleQuestion(p *Player, i int) (*Question, bool) {
 	}
 	return r.Questions[i], true
 }
+
+// FinalResult is what a player ended a game with.
+type FinalResult struct {
+	Score   int
+	Rounds  int
+	Correct int
+	Players int
+	GameID  string // changes when the room plays again
+}
+
+// Result returns p's result once the game is over for them.
+func (r *Room) Result(p *Player) (FinalResult, bool) {
+	phase, at := r.Phase, r.PhaseStart
+	if r.Mode == ModeChallenge {
+		phase, at = p.Phase, r.CreatedAt
+	}
+	if phase != PhaseFinished {
+		return FinalResult{}, false
+	}
+	res := FinalResult{Score: p.Score, Rounds: len(r.Questions), Players: len(r.Players), GameID: strconv.FormatInt(at.UnixNano(), 36)}
+	for _, a := range p.Answers {
+		if a.Correct {
+			res.Correct++
+		}
+	}
+	return res, true
+}

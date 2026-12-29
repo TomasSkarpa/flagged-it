@@ -3,7 +3,6 @@ package facts
 import (
 	"math/rand"
 	"strings"
-	"time"
 
 	"flagged-it/internal/data/models"
 	"flagged-it/internal/utils"
@@ -20,6 +19,7 @@ type State struct {
 	GuessHistory    []GuessHistoryEntry
 	Score           int
 	Total           int
+	RoundOver       bool // the current country was guessed, lost or skipped
 	IsComplete      bool
 }
 
@@ -35,6 +35,7 @@ type Logic struct {
 	factsData  map[string]models.CountryFacts
 	state      *State
 	roundCount int
+	played     map[string]bool // countries already used in this game
 }
 
 // NewLogic creates a new facts game logic instance
@@ -44,8 +45,10 @@ func NewLogic(countries []models.Country, factsData map[string]models.CountryFac
 		factsData: factsData,
 		state: &State{
 			UsedFacts: make(map[int]bool),
+			RoundOver: true,
 		},
 		roundCount: maxRounds,
+		played:     map[string]bool{},
 	}
 }
 
@@ -60,11 +63,14 @@ func (l *Logic) NewRound() error {
 		l.state.IsComplete = true
 		return ErrGameComplete
 	}
+	if !l.state.RoundOver {
+		return ErrRoundNotOver
+	}
 
 	// Find countries that have facts available
 	var availableCountries []models.Country
 	for _, country := range l.countries {
-		if _, hasFacts := l.factsData[country.CCA2]; hasFacts {
+		if f := l.factsData[country.CCA2]; len(f.Facts) > 0 && !l.played[country.CCA2] {
 			availableCountries = append(availableCountries, country)
 		}
 	}
@@ -73,8 +79,9 @@ func (l *Logic) NewRound() error {
 		return ErrNoCountriesAvailable
 	}
 
-	rand.Seed(time.Now().UnixNano())
 	l.state.CurrentCountry = &availableCountries[rand.Intn(len(availableCountries))]
+	l.played[l.state.CurrentCountry.CCA2] = true
+	l.state.RoundOver = false
 	l.state.CurrentFacts = l.factsData[l.state.CurrentCountry.CCA2].Facts
 	l.state.CurrentFact = 0
 	l.state.CurrentFactText = ""
@@ -110,6 +117,9 @@ func (l *Logic) GetCurrentFact() (string, error) {
 func (l *Logic) MakeGuess(guess string, locale string) (*GuessResult, error) {
 	if l.state.IsComplete {
 		return nil, ErrGameComplete
+	}
+	if l.state.RoundOver {
+		return nil, ErrRoundOver
 	}
 
 	// Get current fact text for history - use the stored current fact text
@@ -148,6 +158,7 @@ func (l *Logic) MakeGuess(guess string, locale string) (*GuessResult, error) {
 	}
 
 	if isCorrect {
+		l.state.RoundOver = true
 		l.state.Total++
 		l.state.Score++
 		result.Score = l.state.Score
@@ -164,6 +175,7 @@ func (l *Logic) MakeGuess(guess string, locale string) (*GuessResult, error) {
 	result.TriesLeft = l.state.TriesLeft
 
 	if l.state.TriesLeft == 0 {
+		l.state.RoundOver = true
 		l.state.Total++
 		result.Total = l.state.Total
 		result.IsComplete = l.state.Total >= l.roundCount
@@ -182,6 +194,9 @@ func (l *Logic) Skip() (*GuessResult, error) {
 	if l.state.IsComplete {
 		return nil, ErrGameComplete
 	}
+	if l.state.RoundOver {
+		return nil, ErrRoundOver
+	}
 
 	// Get current fact text for history - use the stored current fact text
 	currentFactText := l.state.CurrentFactText
@@ -194,6 +209,7 @@ func (l *Logic) Skip() (*GuessResult, error) {
 
 	// Mark round as complete (like running out of tries)
 	l.state.TriesLeft = 0
+	l.state.RoundOver = true
 	l.state.Total++
 
 	result := &GuessResult{
@@ -211,17 +227,6 @@ func (l *Logic) Skip() (*GuessResult, error) {
 	}
 
 	return result, nil
-}
-
-// Reset resets the game state
-func (l *Logic) Reset() {
-	l.state.Score = 0
-	l.state.Total = 0
-	l.state.CurrentFact = 0
-	l.state.CurrentFactText = ""
-	l.state.UsedFacts = make(map[int]bool)
-	l.state.GuessHistory = []GuessHistoryEntry{}
-	l.state.IsComplete = false
 }
 
 // findCountry finds a country by name (server-side lookup).
@@ -247,6 +252,8 @@ var (
 	ErrNoCountriesAvailable = &GameError{Message: "no countries available"}
 	ErrGameComplete         = &GameError{Message: "game is complete"}
 	ErrNoMoreFacts          = &GameError{Message: "no more facts available"}
+	ErrRoundOver            = &GameError{Message: "this round is over"}
+	ErrRoundNotOver         = &GameError{Message: "this round is not over yet"}
 	ErrEmptyGuess           = &GameError{Message: "empty guess"}
 )
 

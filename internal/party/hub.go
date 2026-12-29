@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"flagged-it/internal/datadir"
 )
 
 const (
@@ -18,15 +20,13 @@ const (
 	codeLen      = 4
 	maxRooms     = 2000
 
-	liveIdleTTL    = 15 * time.Minute // live room with nobody around
-	liveMaxAge     = 6 * time.Hour
-	challengeTTL   = 7 * 24 * time.Hour
-	tickEvery      = 200 * time.Millisecond
-	sweepEvery     = time.Minute
-	persistEvery   = 10 * time.Second
-	persistFile    = "party-challenges.json"
-	persistDirEnv  = "FLAGGED_IT_DATA_DIR"
-	defaultDataDir = "/opt/flagged-it/data"
+	liveIdleTTL  = 15 * time.Minute // live room with nobody around
+	liveMaxAge   = 6 * time.Hour
+	challengeTTL = 7 * 24 * time.Hour
+	tickEvery    = 200 * time.Millisecond
+	sweepEvery   = time.Minute
+	persistEvery = 10 * time.Second
+	persistFile  = "party-challenges.json"
 )
 
 var ErrTooManyRooms = errors.New("too many rooms, try again later")
@@ -205,22 +205,7 @@ func (h *Hub) Run(stop <-chan struct{}) {
 // UsePersistence picks a writable folder for challenge rooms and loads any
 // saved ones. Without a writable folder challenges live in memory only.
 func (h *Hub) UsePersistence() {
-	dirs := []string{os.Getenv(persistDirEnv), defaultDataDir}
-	if d, err := os.UserCacheDir(); err == nil {
-		dirs = append(dirs, filepath.Join(d, "flagged-it"))
-	}
-	for _, d := range dirs {
-		if d == "" {
-			continue
-		}
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			continue
-		}
-		probe := filepath.Join(d, ".write-test")
-		if err := os.WriteFile(probe, []byte("ok"), 0o644); err != nil {
-			continue
-		}
-		_ = os.Remove(probe)
+	if d := datadir.Find(); d != "" {
 		h.persistPath = filepath.Join(d, persistFile)
 		log.Printf("party: saving challenges to %s", h.persistPath)
 		h.load()

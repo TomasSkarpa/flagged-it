@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"flagged-it/internal/data/models"
+	"flagged-it/internal/datadir"
 )
 
 // fakeSource returns flag rounds: answer is always "AA", options AA..DD.
@@ -276,7 +277,7 @@ func TestSweepDropsIdleLiveRooms(t *testing.T) {
 }
 
 func TestChallengesSurviveRestart(t *testing.T) {
-	t.Setenv(persistDirEnv, t.TempDir())
+	t.Setenv(datadir.Env, t.TempDir())
 	h, c := newTestHub(KindFlag)
 	h.UsePersistence()
 	r, a, _ := h.Create(ModeChallenge, "flag", "", "Ana")

@@ -57,14 +57,14 @@ func withLock(mu *sync.Mutex, fn func() int) int {
 func sweepSessions(now time.Time) int {
 	cutoff := now.Add(-sessionMaxAge)
 	n := 0
-	n += withLock(&flagGameLock, func() int {
-		return expireOld(sessions, func(s *GameSession) time.Time { return s.CreatedAt }, cutoff)
-	})
-	n += withLock(&shapeGameLock, func() int {
-		return expireOld(shapeSessions, func(s *ShapeGameSession) time.Time { return s.CreatedAt }, cutoff)
-	})
-	n += withLock(&capitalGameLock, func() int {
-		return expireOld(capitalSessions, func(s *CapitalGameSession) time.Time { return s.CreatedAt }, cutoff)
+	for _, g := range []*choiceGame{flagGame, shapeGame, capitalGame} {
+		g := g
+		n += withLock(g.mu, func() int {
+			return expireOld(g.sessions, func(s *ChoiceSession) time.Time { return s.CreatedAt }, cutoff)
+		})
+	}
+	n += withLock(&hangmanGameLock, func() int {
+		return expireOld(hangmanSessions, func(s *hangmanSession) time.Time { return s.CreatedAt }, cutoff)
 	})
 	n += withLock(&higherLowerGameLock, func() int {
 		return expireOld(higherLowerSessions, func(s *HigherLowerSession) time.Time { return s.CreatedAt }, cutoff)

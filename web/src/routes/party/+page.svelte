@@ -201,7 +201,7 @@
 			{:else if (view.phase === 'question' || view.phase === 'reveal') && view.question}
 				<PartyRound {view} {code} {token} isSubmitting={busy} on:answer={handleAnswer} on:next={() => handleAction('next')} />
 			{:else if view.phase === 'finished'}
-				<PartyFinished {view} {shareUrl} isLoading={busy} on:again={() => handleAction('again')} on:leave={handleLeave} on:newGame={toSetup} />
+				<PartyFinished {view} {shareUrl} {token} isLoading={busy} on:again={() => handleAction('again')} on:leave={handleLeave} on:newGame={toSetup} />
 			{/if}
 			{#if error}
 				<div class="mt-6 p-4 bg-error/20 border border-error rounded-lg max-w-md mx-auto text-center">

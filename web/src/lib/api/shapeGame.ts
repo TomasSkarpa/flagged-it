@@ -50,16 +50,14 @@ export interface ShapeGameSession {
 
 export async function startShapeGame(
 	region: string = '',
-	opts?: { roundCount?: number }
+	opts?: { typed?: boolean }
 ): Promise<ShapeGameSession> {
 	const currentLocale = getCurrentLocale();
-	const body: { region: string; locale: string; roundCount?: number } = {
+	const body: { region: string; locale: string; typed?: boolean } = {
 		region,
 		locale: currentLocale,
 	};
-	if (opts?.roundCount != null && opts.roundCount > 0) {
-		body.roundCount = opts.roundCount;
-	}
+	if (opts?.typed) body.typed = true;
 	const response = await fetch(getApiUrl(API_ENDPOINTS.SHAPE_START), {
 		method: 'POST',
 		headers: {

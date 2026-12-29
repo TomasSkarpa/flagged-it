@@ -89,7 +89,7 @@
 			});
 	}
 
-	async function handleStartGame(event: CustomEvent<{ region?: string; roundCount?: number }>) {
+	async function handleStartGame(event: CustomEvent<{ region?: string }>) {
 		isLoading = true;
 		error = null;
 		gameFinished = false;
@@ -97,18 +97,15 @@
 		total = 0;
 		selectedRegion = event.detail.region || '';
 		flagImageLoaded = false;
-		const opts = event.detail.roundCount != null && event.detail.roundCount > 0
-			? { roundCount: event.detail.roundCount }
-			: undefined;
 		try {
-			const result = await startGame(selectedRegion || '', opts);
+			const result = await startGame(selectedRegion || '', { typed: usesTextInput(difficultyMode) });
 			sessionId = result.sessionId;
 			currentQuestion = result.question;
 			gameStarted = true;
 			selectedAnswer = null;
 			showFeedback = false;
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to start game';
+			error = t('common.try_again', undefined, currentLocale);
 			console.error('Start game error:', err);
 		} finally {
 			isLoading = false;
@@ -143,7 +140,7 @@
 				}
 			}, 2000);
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to submit answer';
+			error = t('common.try_again', undefined, currentLocale);
 			console.error('Submit answer error:', err);
 		} finally {
 			isLoading = false;
@@ -171,7 +168,7 @@
 				}, 0);
 			}
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to load question';
+			error = t('common.try_again', undefined, currentLocale);
 			console.error('Load question error:', err);
 		} finally {
 			isLoading = false;
@@ -249,7 +246,7 @@
 				}
 			}, 2000);
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to submit answer';
+			error = t('common.try_again', undefined, currentLocale);
 			console.error('Submit answer error:', err);
 		} finally {
 			isLoading = false;
@@ -276,7 +273,6 @@
 		selectedAnswer = null;
 		showFeedback = false;
 		guessInput = '';
-		difficultyMode = 'regular'; // Reset to default
 	}
 </script>
 
@@ -309,6 +305,7 @@
 			</GameSetupScreen>
 		{:else if gameFinished}
 			<GameOverScreen
+				finished={sessionId ? { game: 'flag', sessionId } : null}
 				{score}
 				{totalRounds}
 				excellentMessage={excellentMessage}
@@ -383,7 +380,7 @@
 		{:else if isLoading}
 			<div class="flex flex-col items-center justify-center py-20">
 				<LoadingSpinner />
-				<p class="mt-4 text-text-muted">Loading...</p>
+				<p class="mt-4 text-text-muted">{t('common.loading', undefined, currentLocale)}</p>
 			</div>
 		{/if}
 	</div>

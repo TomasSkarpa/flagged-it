@@ -26,6 +26,7 @@ func hangmanView(s *hangmanSession) map[string]any {
 	return map[string]any{
 		"sessionId":       s.SessionID,
 		"mask":            l.Mask(),
+		"english":         l.English, // the client shows A-Z
 		"letters":         l.Letters(),
 		"words":           l.Words(),
 		"wrongGuesses":    l.Wrong,

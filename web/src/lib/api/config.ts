@@ -70,6 +70,12 @@ export const API_ENDPOINTS = {
 	WORLDLE_START: '/game/worldle/start',
 	WORLDLE_GUESS: '/game/worldle/guess',
 	WORLDLE_STATE: '/game/worldle/state',
+	WORLDLE_GIVE_UP: '/game/worldle/giveup',
+
+	// Hangman endpoints
+	HANGMAN_START: '/game/hangman/start',
+	HANGMAN_GUESS: '/game/hangman/guess',
+	HANGMAN_NEXT: '/game/hangman/next',
 	
 		// Facts game endpoints
 		FACTS_START: '/game/facts/start',

@@ -34,6 +34,9 @@ type Logic struct {
 	Score    int
 	Total    int
 	roundEnd bool
+	// English is true when the word fell back to its English name because the
+	// player's keyboard can't type the local one.
+	English bool
 }
 
 // NewLogic creates a game. keys are the letters on the player's keyboard.
@@ -96,7 +99,8 @@ func (l *Logic) NewRound() {
 		}
 	}
 	l.used[pick.CCA2] = true
-	if !l.setWord(pick.GetTranslatedName(l.locale), l.keys) {
+	l.English = !l.setWord(pick.GetTranslatedName(l.locale), l.keys)
+	if l.English {
 		english := map[rune]bool{}
 		for _, r := range englishKeys {
 			english[r] = true

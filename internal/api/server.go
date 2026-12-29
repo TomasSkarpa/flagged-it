@@ -16,7 +16,7 @@ func SetupRoutes() {
 	debugHandler := &DebugHandler{}
 
 	// Per IP. A whole class shares one school IP, so this is generous.
-	rateLimiter := NewRateLimiter(50*time.Millisecond, 150)
+	rateLimiter := NewRateLimiter(25*time.Millisecond, 300)
 	rateLimitMiddleware := RateLimitMiddleware(rateLimiter)
 
 	// CORS middleware - handles preflight and actual requests

@@ -5,8 +5,9 @@
 		GameOverScreen 
 	} from '$lib/components/game';
 	import { browser } from '$app/environment';
-	import { startWorldleGame, submitGuess, formatNumber, getGameState, type GuessEntry } from '$lib/api/worldleGame';
-	import { t } from '$lib/translations';
+	import { startWorldleGame, submitGuess, giveUp, getGameState, type GuessEntry } from '$lib/api/worldleGame';
+	import { compactNumber } from '$lib/utils/games';
+	import { t, hasTranslation } from '$lib/translations';
 	import { locale } from '$lib/stores/locale';
 	import { getCountryNameForLocale } from '$lib/utils/countryNames';
 	import { fetchCountriesListForLocale } from '$lib/utils/countriesLoader';
@@ -19,6 +20,8 @@
 	let error: string | null = null;
 	let gameStarted = false;
 	let gameComplete = false;
+	let gaveUp = false;
+	let answerName = '';
 	let guessInput = '';
 	let allCountries: Country[] = [];
 	let countriesLoaded = false;
@@ -40,7 +43,6 @@
 	$: notFoundText = t('game.guessing.not_found', undefined, currentLocale);
 	$: correctText = t('game.guessing.correct', undefined, currentLocale);
 	$: playAgainText = t('game.over.play_again', undefined, currentLocale);
-	$: excellentMessage = t('game.over.excellent', undefined, currentLocale);
 
 	// Re-fetch game state when locale changes (to update country names in guesses)
 	let previousLocale: string = currentLocale;
@@ -87,6 +89,8 @@
 		isLoading = true;
 		error = null;
 		gameComplete = false;
+		gaveUp = false;
+		answerName = '';
 		guesses = [];
 		guessCount = 0;
 		guessInput = '';
@@ -100,7 +104,7 @@
 			gameStarted = true;
 			gameComplete = false;
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to start game';
+			error = t('common.try_again', undefined, currentLocale);
 			console.error('Start game error:', err);
 		} finally {
 			isLoading = false;
@@ -118,7 +122,7 @@
 			const result = await submitGuess(sessionId, countryName);
 			
 			if (!result.isValidGuess) {
-				error = notFoundText || result.error || null;
+				error = result.repeated ? t('game.worldle.repeated', undefined, currentLocale) : notFoundText;
 				isLoading = false;
 				// Focus input so user can correct their guess
 				setTimeout(() => {
@@ -133,6 +137,7 @@
 			}
 
 			if (result.isCorrect) {
+				answerName = result.correctCountry?.name ?? '';
 				gameComplete = true;
 				gameStarted = false;
 			}
@@ -147,8 +152,25 @@
 				}, 0);
 			}
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to submit guess';
+			error = t('common.try_again', undefined, currentLocale);
 			console.error('Submit guess error:', err);
+		} finally {
+			isLoading = false;
+		}
+	}
+
+	async function handleGiveUp() {
+		if (!sessionId || isLoading) return;
+		isLoading = true;
+		error = null;
+		try {
+			const result = await giveUp(sessionId);
+			answerName = result.correctCountry?.name ?? '';
+			gaveUp = true;
+			gameComplete = true;
+			gameStarted = false;
+		} catch {
+			error = t('common.try_again', undefined, currentLocale);
 		} finally {
 			isLoading = false;
 		}
@@ -202,6 +224,11 @@
 		return guess.area.direction === 'higher' ? '▼' : '▲';
 	}
 
+	function continentName(region: string, loc: string): string {
+		const key = `region.${region.toLowerCase()}`;
+		return hasTranslation(key, 'en') ? t(key, undefined, loc) : region;
+	}
+
 	function getCountryNameForGuess(guess: GuessEntry): string {
 		const country = allCountries.find(c => c.cca2 === guess.country.cca2);
 		return country ? getCountryNameForLocale(country) : guess.country.name;
@@ -227,13 +254,13 @@
 				on:start={handleStartGame}
 			/>
 		{:else if gameComplete}
-			{@const lastGuess = guesses[guesses.length - 1]}
-			{@const correctCountryName = lastGuess ? getCountryNameForGuess(lastGuess) : ''}
 			<GameOverScreen
-				title={correctText.replace('%s', correctCountryName)}
-				score={1}
+				finished={sessionId ? { game: 'worldle', sessionId } : null}
+				title={gaveUp ? t('game.worldle.gave_up', { Country: answerName }, currentLocale) : correctText.replace('%s', answerName)}
+				emoji={gaveUp ? '🤷' : '🎉'}
+				summary={gaveUp ? t('game.over.encourage', undefined, currentLocale) : t('game.worldle.guesses', { Count: guessCount }, currentLocale)}
+				score={gaveUp ? 0 : 1}
 				totalRounds={1}
-				excellentMessage={excellentMessage}
 				on:playAgain={handlePlayAgain}
 			/>
 		{:else}
@@ -266,6 +293,11 @@
 					{#if error}
 						<p class="text-error mt-4 text-center">{error}</p>
 					{/if}
+					<div class="text-center mt-4">
+						<button type="button" class="px-4 py-2 text-text-muted underline" disabled={isLoading} on:click={handleGiveUp}>
+							🏳️ {t('game.worldle.give_up', undefined, currentLocale)}
+						</button>
+					</div>
 				</div>
 
 				<!-- Guess History Table -->
@@ -295,19 +327,19 @@
 										<td class="px-4 py-3 font-semibold">{getCountryNameForGuess(guess)}</td>
 										<td class="px-4 py-3">
 											<span class="px-3 py-1 rounded border-2 {getContinentClass(guess)}">
-												{guess.continent}
+												{continentName(guess.continent, currentLocale)}
 											</span>
 										</td>
 										<td class="px-4 py-3">
 											<span class="px-3 py-1 rounded border-2 flex items-center gap-2 {getPopulationClass(guess)}">
 												<span>{getPopulationArrow(guess)}</span>
-												<span>{formatNumber(guess.country.population)}</span>
+												<span>{compactNumber(guess.country.population, currentLocale)}</span>
 											</span>
 										</td>
 										<td class="px-4 py-3">
 											<span class="px-3 py-1 rounded border-2 flex items-center gap-2 {getAreaClass(guess)}">
 												<span>{getAreaArrow(guess)}</span>
-												<span>{formatNumber(guess.country.area)} km²</span>
+												<span>{compactNumber(guess.country.area, currentLocale)} km²</span>
 											</span>
 										</td>
 									</tr>

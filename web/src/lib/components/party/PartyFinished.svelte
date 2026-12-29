@@ -6,9 +6,11 @@
 	import type { PartyView } from '$lib/api/party';
 	import PartyScores from './PartyScores.svelte';
 	import ShareLink from './ShareLink.svelte';
+	import GamePoints from '$lib/components/score/GamePoints.svelte';
 
 	export let view: PartyView;
 	export let shareUrl: string;
+	export let token: string;
 	export let isLoading = false;
 
 	const dispatch = createEventDispatcher<{ again: void; leave: void; newGame: void }>();
@@ -41,6 +43,8 @@
 			<PartyScores players={view.players} show={challenge ? 'challenge' : 'score'} />
 		</div>
 	</div>
+
+	<GamePoints finished={{ game: 'party', code: view.code, seat: token }} />
 
 	{#if challenge}
 		<div class="card-game mb-6 text-left">

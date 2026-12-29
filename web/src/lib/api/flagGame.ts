@@ -26,7 +26,7 @@ export interface GameSession {
 export interface StartGameRequest {
 	region?: string;
 	locale?: string;
-	roundCount?: number;
+	typed?: boolean;
 }
 
 export interface SubmitAnswerRequest {
@@ -44,13 +44,11 @@ function getCurrentLocale(): string {
 
 export async function startGame(
 	region: string = '',
-	opts?: { locale?: string; roundCount?: number }
+	opts?: { locale?: string; typed?: boolean }
 ): Promise<GameSession> {
 	const currentLocale = opts?.locale ?? getCurrentLocale();
 	const body: StartGameRequest = { region, locale: currentLocale };
-	if (opts?.roundCount != null && opts.roundCount > 0) {
-		body.roundCount = opts.roundCount;
-	}
+	if (opts?.typed) body.typed = true;
 	const response = await fetch(getApiUrl(API_ENDPOINTS.FLAG_START), {
 		method: 'POST',
 		headers: {

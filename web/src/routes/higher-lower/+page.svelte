@@ -3,24 +3,19 @@
 	import { 
 		startHigherLowerGame, 
 		submitHigherLowerAnswer,
-		formatValue,
-		getCategoryLabel,
-		getCategoryDescription,
 		type HigherLowerCategory,
-		type HigherLowerComparison,
-		type HigherLowerItem
+		type HigherLowerComparison
 	} from '$lib/api/higherLowerGame';
-	import { 
-		GameSetupScreen, 
-		GameOverScreen 
-	} from '$lib/components/game';
+	import { GameSetupScreen } from '$lib/components/game';
+	import GamePoints from '$lib/components/score/GamePoints.svelte';
+	import { compactNumber } from '$lib/utils/games';
 	import { t } from '$lib/translations';
 	import { locale } from '$lib/stores/locale';
 
 	let sessionId: string | null = null;
 	let comparison: HigherLowerComparison | null = null;
 	let score = 0;
-	let highScore = 0;
+	let highScore = 0; // this player's best on this device
 	let isLoading = false;
 	let error: string | null = null;
 	let gameStarted = false;
@@ -49,6 +44,7 @@
 	$: thanText = t('game.higher_lower.than', undefined, currentLocale);
 	$: higherText = t('game.higher_lower.higher', undefined, currentLocale);
 	$: lowerText = t('game.higher_lower.lower', undefined, currentLocale);
+	$: unitText = comparison?.category === 'area' ? 'km²' : t('game.higher_lower.people', undefined, currentLocale);
 	$: scoreLabelText = t('game.higher_lower.score', [score], currentLocale);
 
 	// Re-fetch current comparison when locale changes (to update country names)
@@ -63,7 +59,6 @@
 			sessionId = result.sessionId;
 			comparison = result.comparison;
 			score = result.score; // Reset score as we're restarting
-			highScore = result.highScore;
 		}).catch(err => {
 			console.error('Failed to reload comparison with new locale:', err);
 		});
@@ -85,20 +80,37 @@
 		gameOver = false;
 		showRightValue = false;
 		isCorrect = null;
-		const opts = event.detail.roundCount != null && event.detail.roundCount > 0
-			? { roundCount: event.detail.roundCount }
-			: undefined;
 		try {
-			const result = await startHigherLowerGame(category, opts);
+			const result = await startHigherLowerGame(category);
 			sessionId = result.sessionId;
 			comparison = result.comparison;
 			score = result.score;
-			highScore = result.highScore;
+			highScore = loadBest(category);
 			gameStarted = true;
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to start game';
+			error = t('common.try_again', undefined, currentLocale);
 		} finally {
 			isLoading = false;
+		}
+	}
+
+	const bestKey = (category: string) => `higherLowerBest.${category}`;
+
+	function loadBest(category: string): number {
+		try {
+			return Number(localStorage.getItem(bestKey(category))) || 0;
+		} catch {
+			return 0;
+		}
+	}
+
+	function saveBest(n: number) {
+		if (n <= highScore) return;
+		highScore = n;
+		try {
+			localStorage.setItem(bestKey(selectedCategory), String(n));
+		} catch {
+			// Private mode: the best lasts until the page is closed.
 		}
 	}
 
@@ -113,7 +125,7 @@
 			showRightValue = true;
 			isCorrect = result.correct;
 			score = result.score;
-			highScore = result.highScore;
+			saveBest(result.score);
 			
 			if (result.gameOver) {
 				setTimeout(() => {
@@ -134,7 +146,7 @@
 				}, 1500);
 			}
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to submit answer';
+			error = t('common.try_again', undefined, currentLocale);
 			isAnimating = false;
 		}
 	}
@@ -225,6 +237,9 @@
 							<span class="score-value">{highScore}</span>
 						</div>
 					</div>
+					{#if sessionId}
+						<GamePoints finished={{ game: 'higher-lower', sessionId }} />
+					{/if}
 					<button
 						class="btn-primary px-12 py-4 text-xl font-bold"
 						on:click={handlePlayAgain}
@@ -254,10 +269,10 @@
 						<span class="panel-emoji">{comparison.left.imageUrl}</span>
 					{/if}
 					
-					<h2 class="panel-title">"{comparison.left.name}"</h2>
+					<h2 class="panel-title">{comparison.left.name}</h2>
 					<p class="panel-subtitle">{hasText}</p>
-					<p class="panel-value">{formatValue(comparison.left.value, comparison.category)}</p>
-					<p class="panel-label">{comparison.valueLabel}</p>
+					<p class="panel-value">{compactNumber(comparison.left.value, currentLocale)}</p>
+					<p class="panel-label">{unitText}</p>
 				</div>
 			</div>
 			
@@ -282,14 +297,14 @@
 						<span class="panel-emoji">{comparison.right.imageUrl}</span>
 					{/if}
 					
-					<h2 class="panel-title">"{comparison.right.name}"</h2>
+					<h2 class="panel-title">{comparison.right.name}</h2>
 					<p class="panel-subtitle">{hasText}</p>
 					
 					{#if showRightValue}
 						<p class="panel-value animate-reveal" class:correct={isCorrect} class:wrong={isCorrect === false}>
-							{formatValue(revealedRightValue, comparison.category)}
+							{compactNumber(revealedRightValue, currentLocale)}
 						</p>
-						<p class="panel-label">{comparison.valueLabel}</p>
+						<p class="panel-label">{unitText}</p>
 					{:else}
 						<div class="answer-buttons">
 							<button 
@@ -652,9 +667,24 @@
 			font-size: 1rem;
 		}
 		
+		/* At the top, so it doesn't cover the text under the buttons. */
 		.score-overlay {
-			font-size: 0.75rem;
-			padding: 0.375rem 0.75rem;
+			top: 0.5rem;
+			bottom: auto;
+			font-size: 0.875rem;
+			padding: 0.25rem 0.75rem;
+		}
+
+		.score-left {
+			left: 0.75rem;
+		}
+
+		.score-right {
+			right: 0.75rem;
+		}
+
+		.panel-content {
+			padding: 2.5rem 1rem 1rem;
 		}
 	}
 

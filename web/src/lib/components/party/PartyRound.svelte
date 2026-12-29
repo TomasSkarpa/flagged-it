@@ -4,7 +4,7 @@
 	import { locale } from '$lib/stores/locale';
 	import type { PartyView } from '$lib/api/party';
 	import { partyFlagUrl, fetchPartyShape } from '$lib/api/party';
-	import { formatValue } from '$lib/api/higherLowerGame';
+	import { compactNumber } from '$lib/utils/games';
 	import { hsvToRgb } from '$lib/utils/colorHsv';
 	import ShapeRenderer from '$lib/components/ShapeRenderer.svelte';
 	import FlagColorFlag from '$lib/components/game/FlagColorFlag.svelte';
@@ -108,7 +108,7 @@
 		const v = reveal?.values?.[id];
 		if (v === undefined) return '';
 		const metric = q.metric === 'area' ? 'area' : 'population';
-		return formatValue(v, metric) + (metric === 'area' ? ' km²' : '');
+		return compactNumber(v, L) + (metric === 'area' ? ' km²' : '');
 	}
 
 	$: questionText =

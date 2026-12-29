@@ -5,6 +5,8 @@
 	import { t } from '$lib/translations';
 	import { locale } from '$lib/stores/locale';
 	import { triggerConfetti } from '$lib/utils/confetti';
+	import GamePoints from '$lib/components/score/GamePoints.svelte';
+	import type { FinishedGame } from '$lib/api/scores';
 
 	export let score: number;
 	export let totalRounds: number;
@@ -19,6 +21,10 @@
 	export let excellentMessage: string = '';
 	export let goodMessage: string = '';
 	export let encourageMessage: string = '';
+	/** The finished game, to turn it into leaderboard points. */
+	export let finished: FinishedGame | null = null;
+	/** Replaces the "8 / 10 (80%)" box in games without a score. */
+	export let summary: string = '';
 
 	$: currentLocale = $locale;
 	$: finalTitle = title || t('game.over.title', undefined, currentLocale);
@@ -61,12 +67,17 @@
 	<div class="card-game max-w-2xl mx-auto">
 		<div class="text-6xl mb-6">{emoji}</div>
 		<h2 class="text-4xl font-bold text-sandy-light mb-4">{finalTitle}</h2>
-		<div class="mb-8">
-			<ScoreDisplay {score} total={denom} showPercentage={true} showProgress={true} />
-		</div>
+		{#if !summary}
+			<div class="mb-8">
+				<ScoreDisplay {score} total={denom} showPercentage={true} showProgress={true} />
+			</div>
+		{/if}
 		<p class="text-xl text-text-muted mb-8">
-			{message}
+			{summary || message}
 		</p>
+		{#if finished}
+			<GamePoints {finished} />
+		{/if}
 		<div class="flex flex-col sm:flex-row gap-4 justify-center">
 			<button 
 				class="btn-primary px-12 py-4 text-xl font-bold"

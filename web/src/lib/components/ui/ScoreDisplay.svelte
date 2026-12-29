@@ -13,9 +13,9 @@
 	$: percentageClass = percentage >= 80 ? 'text-sage' : percentage >= 60 ? 'text-sunset' : 'text-pin-red';
 </script>
 
-<div class="card-stats px-6 py-3">
+<div class="card-stats !block px-6 py-3 text-center">
 	<p class="text-xs text-sandy uppercase tracking-wide font-semibold">{scoreLabel}</p>
-	<div class="flex flex-nowrap items-baseline gap-2 w-full min-w-0 whitespace-nowrap">
+	<div class="flex flex-nowrap items-baseline justify-center gap-2 w-full min-w-0 whitespace-nowrap">
 		<p class="text-2xl font-bold stat-number text-sandy-light leading-none shrink-0">{score}</p>
 		<span class="text-base text-slate-light shrink-0">/ {total}</span>
 		{#if showPercentage}

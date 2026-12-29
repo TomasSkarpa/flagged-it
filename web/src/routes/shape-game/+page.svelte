@@ -107,7 +107,7 @@
 			});
 	}
 
-	async function handleStartGame(event: CustomEvent<{ region?: string; roundCount?: number; [key: string]: any }>) {
+	async function handleStartGame(event: CustomEvent<{ region?: string }>) {
 		isLoading = true;
 		error = null;
 		gameFinished = false;
@@ -115,18 +115,15 @@
 		total = 0;
 		selectedRegion = event.detail.region || '';
 		guessInput = '';
-		const opts = event.detail.roundCount != null && event.detail.roundCount > 0
-			? { roundCount: event.detail.roundCount }
-			: undefined;
 		try {
-			const result = await startShapeGame(selectedRegion || '', opts);
+			const result = await startShapeGame(selectedRegion || '', { typed: usesTextInput(difficultyMode) });
 			sessionId = result.sessionId;
 			currentQuestion = result.question;
 			gameStarted = true;
 			selectedAnswer = null;
 			showFeedback = false;
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to start game';
+			error = t('common.try_again', undefined, currentLocale);
 			console.error('Start game error:', err);
 		} finally {
 			isLoading = false;
@@ -162,7 +159,7 @@
 				}
 			}, 1200);
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to submit answer';
+			error = t('common.try_again', undefined, currentLocale);
 			console.error('Submit answer error:', err);
 		} finally {
 			isLoading = false;
@@ -189,7 +186,7 @@
 				}, 0);
 			}
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to load question';
+			error = t('common.try_again', undefined, currentLocale);
 			console.error('Load question error:', err);
 		} finally {
 			isLoading = false;
@@ -262,7 +259,7 @@
 				}
 			}, 1200);
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to submit answer';
+			error = t('common.try_again', undefined, currentLocale);
 			console.error('Submit answer error:', err);
 		} finally {
 			isLoading = false;
@@ -289,7 +286,6 @@
 		selectedAnswer = null;
 		showFeedback = false;
 		guessInput = '';
-		difficultyMode = 'beginner'; // Reset to default
 	}
 </script>
 
@@ -322,6 +318,7 @@
 			</GameSetupScreen>
 		{:else if gameFinished}
 			<GameOverScreen
+				finished={sessionId ? { game: 'shape', sessionId } : null}
 				{score}
 				{totalRounds}
 				excellentMessage={t('game.over.excellent')}

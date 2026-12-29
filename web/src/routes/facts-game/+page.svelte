@@ -28,6 +28,7 @@
 	let guessInput = '';
 	let guessHistory: GuessHistoryEntry[] = [];
 	let statusMessage: string = '';
+	let skipped = false;
 	let showFeedback = false;
 	let isCorrect: boolean | null = null;
 	let correctCountryName: string = '';
@@ -64,24 +65,6 @@
 	$: excellentMessage = t('game.over.excellent', undefined, currentLocale);
 	$: playAgainText = t('game.over.play_again', undefined, currentLocale);
 
-	// Re-fetch current fact when locale changes (to update country names)
-	let previousLocale: string = currentLocale;
-	$: if (gameStarted && sessionId && currentLocale !== previousLocale && !showFeedback && !isLoading && !gameFinished) {
-		previousLocale = currentLocale;
-		// Re-fetch the current fact with new locale to get translated country names
-		nextRound(sessionId).then(result => {
-			currentFact = result.currentFact || '';
-			factNumber = result.factNumber || factNumber;
-			triesLeft = result.triesLeft || triesLeft;
-			score = result.score || score;
-			total = result.total || total;
-			guessInput = '';
-			correctCountryName = '';
-		}).catch(err => {
-			console.error('Failed to reload fact with new locale:', err);
-		});
-	}
-	
 	// Reactive formatted fact - ensure it updates when currentFact changes
 	$: formattedFact = currentFact && currentFact.trim() !== '' ? formatFact(currentFact) : '';
 	$: hasFact = currentFact && currentFact.trim() !== '' && formattedFact && formattedFact.trim() !== '';
@@ -144,12 +127,12 @@
 			total = result.total || 0;
 			
 			if (!currentFact || currentFact.trim() === '') {
-				error = 'No fact was returned from the server. Please try again.';
+				error = t('common.try_again', undefined, currentLocale);
 				console.error('No currentFact in response. Result:', result);
 				gameStarted = false;
 			}
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to start game';
+			error = t('common.try_again', undefined, currentLocale);
 			console.error('Start game error:', err);
 			gameStarted = false;
 		} finally {
@@ -161,6 +144,7 @@
 		if (!sessionId || !guessInput.trim() || isLoading) return;
 
 		const countryName = guessInput.trim();
+		skipped = false;
 		isLoading = true;
 		error = null;
 		showFeedback = false;
@@ -170,7 +154,7 @@
 			
 			// Check if guess is valid (country exists)
 			if (result.isValidGuess === false) {
-				error = result.error || 'Country not found';
+				error = t('game.guessing.not_found', undefined, currentLocale);
 				isLoading = false;
 				// Focus input so user can correct their guess
 				setTimeout(() => {
@@ -250,7 +234,7 @@
 				}, 1500);
 			}
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to submit guess';
+			error = t('common.try_again', undefined, currentLocale);
 			console.error('Submit guess error:', err);
 		} finally {
 			isLoading = false;
@@ -282,7 +266,7 @@
 				gameStarted = false;
 			}
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to start next round';
+			error = t('common.try_again', undefined, currentLocale);
 			console.error('Next round error:', err);
 		} finally {
 			isLoading = false;
@@ -295,6 +279,7 @@
 		isLoading = true;
 		error = null;
 		showFeedback = false;
+		skipped = true;
 		guessInput = ''; // Clear input
 
 		try {
@@ -334,7 +319,7 @@
 				}
 			}, 2000);
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to skip round';
+			error = t('common.try_again', undefined, currentLocale);
 			console.error('Skip error:', err);
 			isLoading = false;
 		}
@@ -392,6 +377,7 @@
 			/>
 		{:else if gameFinished}
 			<GameOverScreen
+				finished={sessionId ? { game: 'facts', sessionId } : null}
 				title={t('game.over.title', undefined, currentLocale)}
 				{score}
 				totalRounds={totalRounds}
@@ -432,10 +418,13 @@
 								<div class="text-xl md:text-2xl text-sandy-light font-medium leading-relaxed text-center whitespace-normal break-words">
 									{@html formattedFact}
 								</div>
+								{#if currentLocale !== 'en'}
+									<p class="text-center text-sm text-text-muted mt-3 mb-0">{t('game.facts.english_only', undefined, currentLocale)}</p>
+								{/if}
 							</div>
 						{:else}
 							<div class="text-center py-4 w-full">
-								<p class="text-text-muted mb-2">{currentFact ? 'Formatting fact...' : 'Loading fact...'}</p>
+								<p class="text-text-muted mb-2">{t('common.loading', undefined, currentLocale)}</p>
 								{#if error}
 									<p class="text-error text-sm mt-2">{error}</p>
 								{/if}
@@ -489,7 +478,7 @@
 
 					<!-- Feedback Overlay - Covers entire card-game -->
 					{#if showFeedback && statusMessage}
-						{@const isSkip = statusMessage.toLowerCase().includes('skipped')}
+						{@const isSkip = skipped}
 						<div class="feedback-overlay absolute inset-0 flex items-center justify-center rounded-card z-30 animate-fade-in {isCorrect === true ? 'overlay-success' : isCorrect === false && !isSkip ? 'overlay-error' : 'overlay-skip'}">
 							<div class="text-center px-4">
 								<div class="text-6xl mb-4 overlay-icon">

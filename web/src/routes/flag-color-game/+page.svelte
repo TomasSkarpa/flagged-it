@@ -137,7 +137,7 @@
 			satPct = 85;
 			valPct = 75;
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to start';
+			error = t('common.try_again', undefined, currentLocale);
 		} finally {
 			isLoading = false;
 		}
@@ -153,7 +153,7 @@
 			maxPointsPerRound = question.maxPointsRound ?? maxPointsPerRound;
 			return question;
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to load question';
+			error = t('common.try_again', undefined, currentLocale);
 			return null;
 		} finally {
 			isLoading = false;
@@ -215,7 +215,7 @@
 				void handleRoundContinue();
 			}, 4200);
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to submit';
+			error = t('common.try_again', undefined, currentLocale);
 		} finally {
 			isLoading = false;
 		}
@@ -275,6 +275,7 @@
 			</GameSetupScreen>
 		{:else if gameFinished}
 			<GameOverScreen
+				finished={sessionId ? { game: 'flag-color', sessionId } : null}
 				{score}
 				{totalRounds}
 				scoreDenominator={totalRounds * maxPointsPerRound}

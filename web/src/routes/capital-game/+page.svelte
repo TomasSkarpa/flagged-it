@@ -15,7 +15,6 @@
 	import { locale } from '$lib/stores/locale';
 	import { fetchCountriesListForLocale } from '$lib/utils/countriesLoader';
 	import { getCountryNameForLocale } from '$lib/utils/countryNames';
-	import { normalizeAnswerForCompare } from '$lib/utils/answerNormalize';
 	import { calculateCurrentRound } from '$lib/utils/gameUtils';
 	import type { Country } from '$lib/types';
 
@@ -67,26 +66,6 @@
 		return mode === 'intermediate';
 	}
 
-	// Helper to find capital name by matching input
-	function findCapitalByName(input: string, countryCca2: string): string | null {
-		if (!input || !allCountries.length) return null;
-		
-		const normInput = normalizeAnswerForCompare(input);
-		if (normInput === '') return null;
-
-		// Find the country for this question
-		const country = allCountries.find(c => c.cca2 === countryCca2);
-		if (!country || !country.capital || country.capital.length === 0) return null;
-
-		for (const capital of country.capital) {
-			if (normalizeAnswerForCompare(capital) === normInput) {
-				return capital;
-			}
-		}
-
-		return null;
-	}
-
 	let countriesFetchSeq = 0;
 	$: if (browser && $locale) {
 		const seq = ++countriesFetchSeq;
@@ -121,25 +100,22 @@
 	$: loadingCountriesText = t('library.loading', undefined, currentLocale);
 	$: failedToStartGameError = t('common.error', undefined, currentLocale);
 
-	async function handleStartGame(event: CustomEvent<{ region?: string; roundCount?: number }>) {
+	async function handleStartGame(event: CustomEvent<{ region?: string }>) {
 		isLoading = true;
 		error = null;
 		gameFinished = false;
 		score = 0;
 		total = 0;
 		selectedRegion = event.detail.region || '';
-		const opts = event.detail.roundCount != null && event.detail.roundCount > 0
-			? { roundCount: event.detail.roundCount }
-			: undefined;
 		try {
-			const result = await startCapitalGame(selectedRegion || '', opts);
+			const result = await startCapitalGame(selectedRegion || '', { typed: usesTextInput(difficultyMode) });
 			sessionId = result.sessionId;
 			currentQuestion = result.question;
 			gameStarted = true;
 			selectedAnswer = null;
 			showFeedback = false;
 		} catch (err) {
-			error = err instanceof Error ? err.message : failedToStartGameError;
+			error = t('common.try_again', undefined, currentLocale);
 			console.error('Start game error:', err);
 		} finally {
 			isLoading = false;
@@ -174,7 +150,7 @@
 				}
 			}, 1200);
 		} catch (err) {
-			error = err instanceof Error ? err.message : failedToStartGameError;
+			error = t('common.try_again', undefined, currentLocale);
 			console.error('Submit answer error:', err);
 		} finally {
 			isLoading = false;
@@ -201,7 +177,7 @@
 				}, 0);
 			}
 		} catch (err) {
-			error = err instanceof Error ? err.message : failedToStartGameError;
+			error = t('common.try_again', undefined, currentLocale);
 			console.error('Load question error:', err);
 		} finally {
 			isLoading = false;
@@ -243,19 +219,14 @@
 		error = null;
 
 		try {
-			// Find capital by name using helper function
-			const matchedCapital = findCapitalByName(capitalName, currentQuestion.countryCca2);
-
-			if (!matchedCapital) {
-				error = t('game.guessing.capital_not_found', undefined, currentLocale) || 'Capital not found!';
+			// The server knows all capitals: a typo doesn't cost the question.
+			const result = await submitCapitalAnswer(sessionId, currentQuestion.questionId, capitalName);
+			if (result.unknown) {
+				error = t('game.guessing.capital_not_found', undefined, currentLocale);
 				isLoading = false;
-				setTimeout(() => {
-					guessInputElement?.focus();
-				}, 0);
+				setTimeout(() => guessInputElement?.focus(), 0);
 				return;
 			}
-
-			const result = await submitCapitalAnswer(sessionId, currentQuestion.questionId, matchedCapital);
 			isCorrect = result.correct;
 			correctCapital = result.correctCapital;
 			score = result.score;
@@ -273,7 +244,7 @@
 				}
 			}, 2000);
 		} catch (err) {
-			error = err instanceof Error ? err.message : failedToStartGameError;
+			error = t('common.try_again', undefined, currentLocale);
 			console.error('Submit answer error:', err);
 		} finally {
 			isLoading = false;
@@ -300,7 +271,6 @@
 		selectedAnswer = null;
 		showFeedback = false;
 		guessInput = '';
-		difficultyMode = 'regular'; // Reset to default
 	}
 
 </script>
@@ -334,6 +304,7 @@
 			</GameSetupScreen>
 		{:else if gameFinished}
 			<GameOverScreen
+				finished={sessionId ? { game: 'capital', sessionId } : null}
 				{score}
 				{totalRounds}
 				excellentMessage={excellentMessage}

@@ -333,7 +333,7 @@
 				{correctAnswer}
 				{error}
 			>
-				<div slot="content" class="relative w-full max-w-80 aspect-square flex items-center justify-center mx-auto">
+				<div slot="content" class="relative w-full max-w-60 sm:max-w-80 aspect-[4/3] flex items-center justify-center mx-auto">
 					{#if !flagImageLoaded}
 						<div class="absolute w-full max-w-80 aspect-[3/2.1] bg-white/5 rounded-[25px] animate-pulse border border-white/10"></div>
 					{/if}

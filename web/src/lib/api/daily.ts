@@ -50,7 +50,9 @@ function saveDailySeat(seat: string) {
 	}
 }
 
-export const fetchDaily = (token: string, seat: string, vs = '') => request<Daily>('/daily', { token, seat, vs });
+/** `code` asks for the challenge just played, which at midnight is yesterday's. */
+export const fetchDaily = (token: string, seat: string, vs = '', code = '') =>
+	request<Daily>('/daily', { token, seat, vs, code });
 
 export async function joinDaily(token: string, seat: string, vs: string, locale: string): Promise<PartySeat> {
 	const joined = await request<PartySeat>(`/daily/join?locale=${encodeURIComponent(locale)}`, { token, seat, vs });

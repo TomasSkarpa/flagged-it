@@ -12,6 +12,9 @@
 	/** Right answers in a row, in games with combos. */
 	export let run = 0;
 
+	const COMBO_FROM = 3;
+	const POINTS_COMBO = 5;
+
 	let targets: Target[] = [];
 	let passed: Target | null = null; // the last one left behind
 	let celebrate = false;
@@ -29,7 +32,8 @@
 	}
 	$: next = targets.find((x) => x.points >= points);
 	$: party = passed && (celebrate || !next) ? passed : null;
-	$: text = party ? passedText(party, L) : next ? chaseText(next, points, L) : '';
+	$: from = passed?.points ?? 0;
+	$: progress = next ? Math.min(100, ((points - from) / Math.max(1, next.points - from)) * 100) : 0;
 
 	/** Everybody with fewer points is behind; say it about the best of them for a moment. */
 	function overtake() {
@@ -42,15 +46,6 @@
 		passed = behind;
 	}
 
-	const passedText = (x: Target, loc: string) =>
-		t(x.kind === 'self' ? 'target.self_passed' : 'target.passed', { Name: x.name }, loc);
-
-	function chaseText(x: Target, now: number, loc: string): string {
-		const self = x.kind === 'self';
-		if (x.points === now) return t(self ? 'target.self_draw' : 'daily.draw', { Name: x.name }, loc);
-		return t(self ? 'target.self' : 'target.to_go', { Name: x.name, Points: x.points, ToGo: x.points - now }, loc);
-	}
-
 	onMount(async () => {
 		try {
 			targets = await fetchTargets($player?.token ?? '', game);
@@ -61,14 +56,14 @@
 	onDestroy(() => clearTimeout(timer));
 </script>
 
-<div class="flex items-center gap-x-4 gap-y-1 flex-wrap mt-3 min-h-[2rem]" data-testid="chase">
+<div class="flex items-center gap-x-4 gap-y-2 flex-wrap mt-3 min-h-[2rem]" data-testid="chase">
 	<span class="relative font-bold text-xl text-sandy-light stat-number whitespace-nowrap">
 		<span aria-hidden="true">⭐</span>
 		{points}
 		<span class="sr-only">{t('score.points', undefined, L)}</span>
 		{#key pop}
 			{#if pop > 0}
-				<span class="gain" aria-hidden="true">+{gained}</span>
+				<span class="gain" dir="ltr" aria-hidden="true">+{run >= COMBO_FROM ? `${gained - POINTS_COMBO} 🔥+${POINTS_COMBO}` : gained}</span>
 			{/if}
 		{/key}
 	</span>
@@ -77,10 +72,25 @@
 			🔥 {t('combo.label', { Count: run }, L)}
 		</span>
 	{/if}
-	{#if text}
-		<span class="text-sm md:text-base leading-tight {party ? 'font-bold text-success' : 'text-text-muted'}" aria-live="polite" data-testid="target">
-			<span aria-hidden="true">{party ? '🎉' : next?.avatar}</span>
-			{text}
+	{#if targets.length}
+		<!-- On phones this has a line of its own, so nothing moves when a combo comes or goes. -->
+		<span class="basis-full sm:basis-0 sm:grow min-w-0 min-h-[1.5rem] flex items-center gap-2 text-sm md:text-base" data-testid="target">
+			{#if party}
+				<span class="font-bold text-success truncate" in:fly={{ y: 8, duration: 200 }}>
+					🎉 {t(party.kind === 'self' ? 'target.self_passed' : 'target.passed', { Name: party.name }, L)}
+				</span>
+			{:else if next}
+				<span class="text-sandy-light font-semibold truncate" aria-hidden="true">
+					{next.avatar} {next.kind === 'self' ? t('home.game.best', { Points: next.points }, L) : next.name}
+				</span>
+				<span class="flex-1 min-w-[3rem] max-w-[14rem] h-2 rounded-full bg-white/10 border border-white/20 overflow-hidden" aria-hidden="true">
+					<span class="block h-full rounded-full bg-warning transition-all duration-500" style="width: {progress}%"></span>
+				</span>
+				{#if next.kind !== 'self'}<span class="font-bold text-sandy-light stat-number" aria-hidden="true">{next.points}</span>{/if}
+				<span class="sr-only">
+					{t(next.kind === 'self' ? 'target.self' : 'target.to_go', { Name: next.name, Points: next.points, ToGo: next.points - points }, L)}
+				</span>
+			{/if}
 		</span>
 	{/if}
 </div>
@@ -93,6 +103,7 @@
 		z-index: 10;
 		font-size: 1rem;
 		color: var(--color-success);
+		white-space: nowrap;
 		pointer-events: none;
 		animation: gain 1.2s ease-out forwards;
 	}

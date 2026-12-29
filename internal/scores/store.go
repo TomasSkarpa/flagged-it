@@ -55,7 +55,7 @@ const (
 const (
 	explorerGames = 5
 	maxPlayers    = 50000
-	maxFriends    = 50
+	maxFriends    = 200
 	maxGamesADay  = 150 // far above real play; stops scripts from farming points
 	claimTTL      = 8 * 24 * time.Hour
 	inactiveTTL   = 400 * 24 * time.Hour

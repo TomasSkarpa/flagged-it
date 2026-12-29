@@ -91,7 +91,7 @@
 			<section class="card-game mb-6" data-testid="friends">
 				<h2 class="text-xl font-bold text-sandy-light mt-0 mb-3">{t('scoreboard.friends.title', undefined, L)}</h2>
 				{#if friends.length > 1}
-					<BoardList rows={friends} {myId} />
+					<BoardList rows={friends.slice(0, SHORT)} mine={friends.slice(SHORT).find((r) => r.id === myId)} {myId} />
 				{:else}
 					<p class="text-text-muted mb-4">{t('scoreboard.friends.empty', undefined, L)}</p>
 					<a href="/daily" class="btn-primary inline-block px-8 py-3 font-bold no-underline">⚡ {t('daily.title', undefined, L)}</a>

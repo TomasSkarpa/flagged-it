@@ -91,7 +91,7 @@
 	function endRound(g: HangmanView, won: boolean) {
 		queue = [];
 		isCorrect = won;
-		customMessage = won ? g.word : t('game.hangman.game_over', [g.word], L);
+		customMessage = won ? g.word : t('party.reveal.wrong', { Answer: g.word }, L);
 		showFeedback = true;
 		if (won) {
 			triggerConfetti({ particleCount: 50, spread: 60, origin: { x: 0.5, y: 0.4 }, duration: 2500 });

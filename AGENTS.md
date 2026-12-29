@@ -32,6 +32,8 @@ make check   # go vet/fmt + svelte check — run before every PR
 - Points: the server counts them from its own game session. The browser only sends the session id to `/api/scores/claim`, never a score.
 - Players have no accounts: a ready-made nickname and a secret token in localStorage. Never put the token in a URL or a log.
 - Multiplayer ("party") lives in `internal/party` (rooms, rounds, scoring) and `web/src/routes/party`. Live updates use server-sent events. Check it end to end with `go run ./cmd/party-smoke -api <url>`.
+- The daily challenge is one party room a day for everybody (`internal/party/daily.go`, `/api/daily`, `web/src/routes/daily`).
+- Points, combos and scores to beat: rules in `internal/api/scores_handlers.go`, storage in `internal/scores`, shown by `ScoreChase.svelte` during a game. The client never sends points.
 - Add new UI strings to `en.json` only. A workflow translates the other locales and opens a PR.
 - Wiki game pages are generated from `internal/games` by a workflow. Don't edit them by hand.
 - The server's systemd unit and nginx config live in the IaC repo, not here.

@@ -137,8 +137,18 @@ func TestDailyWithFriend(t *testing.T) {
 		t.Errorf("party join: %d", code)
 	}
 
+	// The end of a game at midnight still finds the room it was played in.
+	if code, out := call(t, dailyStatus, map[string]any{"token": ben, "code": code}); code != 200 || out["code"] != view["code"] {
+		t.Errorf("by code: %d %v", code, out["code"])
+	}
+	renamed := scoreStore.Suggest(1)[0].Name
+	call(t, playerRename, map[string]any{"token": anna, "name": renamed})
+	if r := daily(t, ben, ""); r.Top[0].Name != renamed {
+		t.Errorf("old nickname in the list: %+v", r.Top[0])
+	}
+
 	call(t, playerDelete, map[string]any{"token": anna})
-	if r := daily(t, ben, ""); len(r.Friends) != 1 || r.Players != 2 || r.Top[0].ID != "" {
+	if r := daily(t, ben, ""); len(r.Friends) != 1 || r.Players != 2 || r.Top[0].ID != "" || r.Top[0].Name == renamed {
 		t.Errorf("after delete: %+v", r)
 	}
 	if ids := scoreStore.FriendIDs(ben); len(ids) != 0 {
@@ -172,5 +182,18 @@ func TestCombos(t *testing.T) {
 	res, err := finishedGame(claimRequest{Game: "flag", SessionID: s.SessionID})
 	if err != nil || res.Points != 115 {
 		t.Errorf("%+v %v", res, err)
+	}
+}
+
+func TestDailyBadLinks(t *testing.T) {
+	anna := withTestScores(t)
+	withTestParty(t)
+	me, _ := scoreStore.Me(anna)
+	for _, vs := range []string{me.ID, "nobody", strings.Repeat("x", 4000)} {
+		call(t, dailyJoin, map[string]any{"token": anna, "vs": vs})
+	}
+	room, _ := partyHub.Daily()
+	if p := room.PlayerByID(me.ID); p == nil || p.InvitedBy != "" {
+		t.Errorf("invited by nobody: %+v", p)
 	}
 }

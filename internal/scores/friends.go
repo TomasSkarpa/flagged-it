@@ -8,7 +8,8 @@ import (
 // Friends are made by playing through somebody's link: both sides get each
 // other. All they see is the nickname and points, which are public anyway.
 
-// Befriend links the player with friendID, both ways. Unknown ids are ignored.
+// Befriend links the player with friendID, both ways. Unknown ids are ignored,
+// and so are new friends when a list is full: nobody can push others out.
 func (s *Store) Befriend(token, friendID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -17,24 +18,14 @@ func (s *Store) Befriend(token, friendID string) error {
 		return err
 	}
 	f := s.players[friendID]
-	if f == nil || f == p || slices.Contains(p.Friends, f.ID) {
+	if f == nil || f == p || slices.Contains(p.Friends, f.ID) ||
+		len(p.Friends) >= maxFriends || len(f.Friends) >= maxFriends {
 		return nil
 	}
-	p.addFriend(f.ID)
-	f.addFriend(p.ID)
+	p.Friends = append(p.Friends, f.ID)
+	f.Friends = append(f.Friends, p.ID)
 	s.dirty = true
 	return nil
-}
-
-// addFriend forgets the oldest friend when the list is full.
-func (p *Player) addFriend(id string) {
-	if slices.Contains(p.Friends, id) {
-		return
-	}
-	p.Friends = append(p.Friends, id)
-	if len(p.Friends) > maxFriends {
-		p.Friends = p.Friends[len(p.Friends)-maxFriends:]
-	}
 }
 
 // FriendIDs returns the public ids of the player's friends, latest first.

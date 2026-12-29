@@ -19,6 +19,7 @@ type dailyRequest struct {
 	Token string `json:"token"` // leaderboard player, empty for guests
 	Seat  string `json:"seat"`  // seat in today's room, empty before the first visit
 	VS    string `json:"vs"`    // public id of the friend who sent the link
+	Code  string `json:"code"`  // the challenge just played: at midnight it is yesterday's
 }
 
 // dailySeat finds the player's seat by its secret, or by the leaderboard
@@ -47,6 +48,9 @@ func readDaily(w http.ResponseWriter, r *http.Request) (req dailyRequest, room *
 	if req.Token != "" {
 		me, _ = scoreStore.Me(req.Token) // unknown player: go on as a guest
 	}
+	if _, ok := scoreStore.Nick(req.VS); !ok || req.VS == me.ID {
+		req.VS = ""
+	}
 	return req, room, me, true
 }
 
@@ -55,12 +59,13 @@ func dailyStatus(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	_, invited := scoreStore.Nick(req.VS)
-	invited = invited && req.VS != me.ID
+	if old := partyHub.Get(req.Code); old != nil && old.Mode == party.ModeDaily {
+		room = old
+	}
 	room.Lock()
 	p := dailySeat(room, req.Seat, me.ID)
 	played := p != nil && p.Phase == party.PhaseFinished
-	if invited && played {
+	if req.VS != "" && played {
 		room.Invited(p, req.VS)
 		partyHub.MarkDirty()
 		if me.ID != "" {
@@ -69,7 +74,7 @@ func dailyStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	res := room.Daily(p, scoreStore.FriendIDs(req.Token))
 	reply := map[string]any{"code": room.Code, "endsAt": partyHub.DailyEnds(), "result": res}
-	if nick, ok := scoreStore.Nick(req.VS); ok && invited {
+	if nick, ok := scoreStore.Nick(req.VS); ok {
 		score := 0
 		if q := room.PlayerByID(req.VS); q != nil && q.Phase == party.PhaseFinished {
 			score = q.Score
@@ -150,12 +155,13 @@ func linkDaily(req claimRequest, me scores.Summary) scores.Summary {
 	return me
 }
 
-// unlinkDaily makes a deleted player's results anonymous.
-func unlinkDaily(playerID string) {
+// renameDaily keeps today's list in step with a changed nickname. A deleted
+// player's result gets a made-up name.
+func renameDaily(playerID string, nick scores.Nick, deleted bool) {
 	if playerID == "" || partyHub == nil {
 		return
 	}
-	partyHub.ForgetPlayer(playerID)
+	partyHub.UpdatePlayer(playerID, nick.Name, nick.Avatar, deleted)
 }
 
 func scoresTargets(w http.ResponseWriter, r *http.Request) {

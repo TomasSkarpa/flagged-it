@@ -41,13 +41,13 @@
 
 	const load = () =>
 		run(async () => {
-			daily = await fetchDaily($player?.token ?? '', seat, vs);
+			daily = await fetchDaily($player?.token ?? '', seat, vs, daily?.code);
 		});
 
 	async function show(v: PartyView) {
 		clearTimeout(timer);
 		if (v.phase === 'finished') {
-			daily = await fetchDaily($player?.token ?? '', seat, vs);
+			daily = await fetchDaily($player?.token ?? '', seat, vs, v.code);
 			fresh = true;
 			view = null;
 			window.scrollTo({ top: 0 });
@@ -69,6 +69,21 @@
 		}
 	}
 
+	/** Sends an answer or "next". If the reply got lost, the server may have moved on: ask where we are. */
+	const act = (send: () => Promise<PartyView>) =>
+		run(async () => {
+			if (!view) return;
+			const { code, phase, round } = view;
+			let v: PartyView;
+			try {
+				v = await send();
+			} catch {
+				v = await getState(code, seat, L);
+				if (v.phase === phase && v.round === round) v = await send();
+			}
+			await show(v);
+		});
+
 	const start = () =>
 		run(async () => {
 			const joined = await joinDaily($player?.token ?? '', seat, vs, L);
@@ -78,15 +93,11 @@
 		});
 
 	function answer(e: CustomEvent<{ optionId?: string; r?: number; g?: number; b?: number }>) {
-		run(async () => {
-			if (view) await show(await sendAnswer(view.code, seat, L, { round: view.round, ...e.detail }));
-		});
+		const { code, round } = view!;
+		act(() => sendAnswer(code, seat, L, { round, ...e.detail }));
 	}
 
-	const next = () =>
-		run(async () => {
-			if (view) await show(await sendAction(view.code, seat, L, 'next'));
-		});
+	const next = () => act(() => sendAction(view!.code, seat, L, 'next'));
 
 	// Country names follow the language, also in the middle of a round.
 	$: if (view && !busy && L !== shownLocale) {

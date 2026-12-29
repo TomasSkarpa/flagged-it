@@ -402,3 +402,22 @@ func TestDailyIsNewEveryDay(t *testing.T) {
 		t.Error("old room was kept")
 	}
 }
+
+func TestDailyMakesRoom(t *testing.T) {
+	h, c := newTestHub("")
+	r, _ := h.Daily()
+	r.Lock()
+	defer r.Unlock()
+	for i := 0; i < MaxDailyPlayers; i++ {
+		if _, err := r.JoinDaily("Turbo Panda", "🐼", "", "", c.t); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.Players[0].Phase = PhaseFinished
+	if _, err := r.JoinDaily("Turbo Panda", "🐼", "", "", c.t); err != ErrFull {
+		t.Errorf("full: %v", err)
+	}
+	if _, err := r.JoinDaily("Turbo Panda", "🐼", "", "", c.t.Add(2*dailyIdle)); err != nil || len(r.Players) != 2 {
+		t.Errorf("%v, %d players", err, len(r.Players))
+	}
+}

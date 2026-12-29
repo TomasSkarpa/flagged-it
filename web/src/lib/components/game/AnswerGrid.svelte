@@ -66,12 +66,12 @@
 	}
 </script>
 
-<div class="grid gap-4 {columns === 1 ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'}">
+<div class="grid gap-2.5 md:gap-4 {columns === 1 ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-2'}">
 	{#each options as option, index (getOptionKey(option, index))}
 		<button
 			on:click={() => handleSelect(option)}
 			disabled={showFeedback || disabled}
-			class="w-full px-6 py-4 rounded-lg border-2 font-semibold text-left transition-all duration-200 
+			class="w-full px-6 py-3 md:py-4 rounded-lg border-2 font-semibold text-start transition-all duration-200 
 				{getButtonClass(option)} 
 				disabled:opacity-50 disabled:cursor-not-allowed"
 		>

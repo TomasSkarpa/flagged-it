@@ -29,7 +29,9 @@
 		<div class="text-base text-text-light font-semibold stat-number round-counter">
 			{roundText}
 		</div>
-		<ScoreDisplay {score} total={scoreDisplayTotal} showPercentage={false} showProgress={false} />
+		{#if !game}
+			<ScoreDisplay {score} total={scoreDisplayTotal} showPercentage={false} showProgress={false} />
+		{/if}
 	</div>
 	{#if showProgressBar}
 		<ProgressBar current={total} total={totalRounds} showLabel={false} />

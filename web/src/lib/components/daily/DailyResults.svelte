@@ -29,7 +29,10 @@
 	$: withFriends = r.friends.length > 1;
 	$: rows = withFriends ? r.friends : r.top;
 	$: minutes = Math.max(0, Math.ceil((Date.parse(daily.endsAt) - now) / 60_000));
-	$: left = `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, '0')}`;
+	$: left = [unit(Math.floor(minutes / 60), 'hour', L), unit(minutes % 60, 'minute', L)].filter(Boolean).join(' ');
+
+	const unit = (n: number, name: 'hour' | 'minute', loc: string) =>
+		n ? new Intl.NumberFormat(loc, { style: 'unit', unit: name, unitDisplay: 'short' }).format(n) : '';
 
 	onMount(() => {
 		clock = setInterval(() => (now = Date.now()), 20_000);
@@ -65,7 +68,7 @@
 	<div class="card-game mb-6">
 		<h1 class="text-2xl font-bold text-sandy-light mt-0 mb-4">⚡ {t('daily.title', undefined, L)}</h1>
 		<DailyMarks marks={you.marks} big />
-		<p class="text-5xl font-bold text-sandy-light stat-number mt-5 mb-1" data-testid="daily-score">{you.score}</p>
+		<p class="text-5xl font-bold text-sandy-light stat-number mt-5 mb-1" data-testid="daily-score">⭐ {you.score}</p>
 		<p class="text-text-muted mb-4">
 			{r.players > 1 ? t('daily.rank', { Rank: you.rank, Players: r.players }, L) : t('daily.first', undefined, L)}
 		</p>
@@ -73,7 +76,7 @@
 			<p class="text-xl font-bold text-sandy-light mb-5" data-testid="versus">
 				<span aria-hidden="true">{won ? '🎉' : rival.avatar}</span>
 				{t(won ? 'daily.won' : you.score === rival.score ? 'daily.draw' : 'daily.lost', { Name: rival.name }, L)}
-				<span class="block text-base font-normal text-text-muted stat-number">{you.score} : {rival.score}</span>
+				<span class="block text-base font-normal text-text-muted stat-number" dir="ltr">{you.score} : {rival.score}</span>
 			</p>
 		{/if}
 		<button type="button" class="btn-primary w-full sm:w-auto px-10 py-4 text-xl font-bold" on:click={share}>
@@ -81,9 +84,8 @@
 		</button>
 	</div>
 
-	{#if fresh || !$player}
-		<GamePoints bind:this={points} finished={{ game: 'daily', code: daily.code, seat }} nick={you} on:saved={onSaved} />
-	{/if}
+	<!-- Also when they come back: maybe the points weren't saved the first time. -->
+	<GamePoints bind:this={points} finished={{ game: 'daily', code: daily.code, seat }} nick={you} quiet on:saved={onSaved} />
 
 	{#if r.players > 1}
 		<section class="card-game mb-6 text-start">

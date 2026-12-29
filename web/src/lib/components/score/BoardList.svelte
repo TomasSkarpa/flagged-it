@@ -6,7 +6,7 @@
 	export let rows: BoardRow[];
 	export let myId: string;
 	/** The player's own row when it is further down. */
-	export let mine: BoardRow | null = null;
+	export let mine: BoardRow | null | undefined = null;
 
 	$: L = $locale;
 

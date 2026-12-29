@@ -11,6 +11,8 @@
 	export let finished: FinishedGame;
 	/** The nickname to offer; without it we make one up. */
 	export let nick: Nick | null = null;
+	/** The page shows the points itself, and may be opened again: nothing new, nothing shown. */
+	export let quiet = false;
 
 	const dispatch = createEventDispatcher<{ saved: void }>();
 
@@ -21,6 +23,8 @@
 
 	$: L = $locale;
 	$: me = result?.player;
+
+	$: hidden = quiet && (error ? !!messages[error] && error !== 'too_fast' : !result || !!result.alreadySaved);
 
 	const messages: Record<string, string> = {
 		daily_limit: 'score.error.daily_limit',
@@ -46,11 +50,13 @@
 
 	// One tap: the offered nickname becomes the player.
 	export async function saveAs(name: string) {
+		if (picking || busy) return;
 		busy = true;
 		try {
 			await player.create(name);
 			await save();
 		} catch {
+			busy = false;
 			picking = true; // somebody was faster: show other names
 		} finally {
 			busy = false;
@@ -60,6 +66,7 @@
 	onMount(save);
 </script>
 
+{#if !hidden}
 <div class="rounded-2xl border-2 border-warning/50 bg-warning/10 p-4 md:p-5 mb-8 text-center" data-testid="game-points" aria-live="polite">
 	{#if error}
 		<p class="text-sandy-light font-semibold">{t(messages[error] ?? 'score.error.network', undefined, L)}</p>
@@ -69,12 +76,14 @@
 	{:else if !result}
 		<div class="h-14 rounded-lg bg-white/10 animate-pulse"></div>
 	{:else}
-		{#if result.points > 0}
+		{#if quiet}
+			<!-- The points are above. -->
+		{:else if result.points > 0}
 			<p class="text-4xl font-bold text-sandy-light leading-tight" data-testid="points">
-				⭐ +{result.points}
+				⭐ <span dir="ltr">+{result.points}</span>
 				<span class="text-xl font-semibold">{t('score.points', undefined, L)}</span>
 			</p>
-		{:else if finished.game !== 'daily'}
+		{:else}
 			<p class="text-lg font-semibold text-sandy-light" data-testid="points">{t('score.zero', undefined, L)}</p>
 		{/if}
 		{#if result.alreadySaved}
@@ -102,7 +111,7 @@
 		{:else if picking}
 			<div class="mt-4 text-left"><NicknamePicker on:done={save} /></div>
 		{:else if nick}
-			<button type="button" class="btn-primary px-6 py-3 mt-3 text-lg font-bold" disabled={busy} on:click={() => nick && saveAs(nick.name)} data-testid="save-as">
+			<button type="button" class="btn-primary px-6 py-3 text-lg font-bold" disabled={busy} on:click={() => nick && saveAs(nick.name)} data-testid="save-as">
 					<span aria-hidden="true">{nick.avatar}</span> {t('score.save_as', { Name: nick.name }, L)}
 				</button>
 				<button type="button" class="block mx-auto px-4 py-2 mt-1 text-text-muted underline" disabled={busy} on:click={() => (picking = true)}>
@@ -111,3 +120,4 @@
 		{/if}
 	{/if}
 </div>
+{/if}

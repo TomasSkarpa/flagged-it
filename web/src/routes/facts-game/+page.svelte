@@ -387,7 +387,7 @@
 		const cleanedFact = fact.replace(/^Fact \d+:\s*/i, '');
 		// Convert markdown-style bold **text** to HTML <strong>text</strong> with styling
 		// Use fact-bold class that adapts to light/dark mode
-		const formatted = cleanedFact.replace(/\*\*(.*?)\*\*/g, '<strong class="fact-bold font-bold">$1</strong>');
+		const formatted = cleanedFact.replace(/\*\*(.*?)\*\*/g, '<strong class="fact-bold font-bold">$1</strong>').replace(/\*([^*]+)\*/g, '<em>$1</em>');
 		return formatted || cleanedFact || fact;
 	}
 </script>

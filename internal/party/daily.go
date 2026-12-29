@@ -2,6 +2,7 @@ package party
 
 import (
 	"math/rand"
+	"slices"
 	"time"
 )
 
@@ -11,8 +12,9 @@ import (
 const (
 	dailyCode    = "DAY-"
 	dailyTop     = 10
-	closePoints  = 300 // a colour this close shows as "almost"
+	closePoints  = 6 // of 20: a colour this close shows as "almost"
 	dailyDateFmt = "2006-01-02"
+	dailyIdle    = time.Hour
 )
 
 // Marks in a result row.
@@ -28,6 +30,13 @@ func (r *Room) expired(now time.Time) bool {
 		ttl = dailyTTL
 	}
 	return now.Sub(r.CreatedAt) > ttl
+}
+
+// dailyPoints turns a round's points into leaderboard points, 100 for a perfect
+// challenge. Children see one number everywhere.
+func dailyPoints(points int) int {
+	const max = 100 / DailyRounds
+	return (points*max + pointsMax/2) / pointsMax
 }
 
 // Daily returns today's room and makes it when it doesn't exist yet.
@@ -56,7 +65,13 @@ func (h *Hub) Daily() (*Room, error) {
 // player: everybody can see it.
 func (r *Room) JoinDaily(name, avatar, playerID, invitedBy string, now time.Time) (*Player, error) {
 	if len(r.Players) >= MaxDailyPlayers {
-		return nil, ErrFull
+		// Make room: people who left in the middle a while ago.
+		r.Players = slices.DeleteFunc(r.Players, func(p *Player) bool {
+			return p.Phase != PhaseFinished && now.Sub(p.lastSeen) > dailyIdle
+		})
+		if len(r.Players) >= MaxDailyPlayers {
+			return nil, ErrFull
+		}
 	}
 	p := &Player{
 		ID: randomHex(4), Token: randomHex(16), Name: name, Avatar: avatar,
@@ -216,18 +231,25 @@ func (r *Room) Daily(p *Player, friends []string) DailyResult {
 			res.Top = append(res.Top, row)
 		}
 		if you {
-			res.You, res.Rival = &row, r.rivalView(p)
+			mine := row
+			res.You, res.Rival = &mine, r.rivalView(p)
 		}
 		if you || friend {
+			// Among friends the place counts from the best of them.
+			row.Rank = len(res.Friends) + 1
+			if n := len(res.Friends); n > 0 && res.Friends[n-1].Score == row.Score {
+				row.Rank = res.Friends[n-1].Rank
+			}
 			res.Friends = append(res.Friends, row)
 		}
 	}
 	return res
 }
 
-// ForgetPlayer takes a deleted leaderboard player out of the daily rooms: the
-// result stays, but nothing links to them any more.
-func (h *Hub) ForgetPlayer(id string) {
+// UpdatePlayer shows a leaderboard player's new nickname in the daily rooms. With
+// forget the player is deleted: the result stays under a made-up name and
+// nothing links to them any more.
+func (h *Hub) UpdatePlayer(id, name, avatar string, forget bool) {
 	for _, r := range h.snapshot() {
 		if r.Mode != ModeDaily {
 			continue
@@ -235,9 +257,12 @@ func (h *Hub) ForgetPlayer(id string) {
 		r.Lock()
 		for _, p := range r.Players {
 			if p.PlayerID == id {
-				p.PlayerID = ""
+				p.Name, p.Avatar = name, avatar
+				if forget {
+					p.PlayerID = ""
+				}
 			}
-			if p.InvitedBy == id {
+			if forget && p.InvitedBy == id {
 				p.InvitedBy = ""
 			}
 		}

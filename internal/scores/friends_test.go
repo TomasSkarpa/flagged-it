@@ -68,3 +68,22 @@ func TestTargetsAndFriends(t *testing.T) {
 		t.Errorf("summary: %+v", sum)
 	}
 }
+
+func TestStrangersCannotPushFriendsOut(t *testing.T) {
+	s := NewStore()
+	me, my, _ := s.Create(s.Suggest(1)[0].Name)
+	friend, _, _ := s.Create(s.Suggest(1)[0].Name)
+	_ = s.Befriend(friend, my.ID)
+	first := s.FriendIDs(me)
+	for i := 0; i < maxFriends+5; i++ {
+		tok, _, err := s.Create(s.Suggest(1)[0].Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = s.Befriend(tok, my.ID)
+	}
+	ids := s.FriendIDs(me)
+	if len(ids) != maxFriends || ids[len(ids)-1] != first[0] {
+		t.Errorf("%d friends, the first one is gone", len(ids))
+	}
+}

@@ -21,6 +21,7 @@ export const GET: RequestHandler = async ({ url }) => {
 				// Game pages get high priority
 				if (
 					path.path.includes('-game') ||
+					path.path.includes('daily') ||
 					path.path.includes('higher-lower') ||
 					path.path.includes('capital-game') ||
 					path.path.includes('flag-game')

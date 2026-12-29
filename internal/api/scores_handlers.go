@@ -153,6 +153,7 @@ func playerRename(w http.ResponseWriter, r *http.Request) {
 			scoreError(w, err)
 			return
 		}
+		renameDaily(player.ID, scores.Nick{Name: player.Name, Avatar: player.Avatar}, false)
 		writeJSON(w, http.StatusOK, player)
 	}
 }
@@ -164,7 +165,7 @@ func playerDelete(w http.ResponseWriter, r *http.Request) {
 			scoreError(w, err)
 			return
 		}
-		unlinkDaily(player.ID)
+		renameDaily(player.ID, scoreStore.Suggest(1)[0], true)
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	}
 }
@@ -370,7 +371,7 @@ func finishedParty(req claimRequest) (scores.Result, error) {
 	}
 	if room.Mode == party.ModeDaily {
 		res.Game = scores.GameDaily
-		res.Points = f.Score / 50 // 5 rounds of up to 1000
+		res.Points = f.Score
 		res.Friends = p.InvitedBy != ""
 	}
 	if room.Mode.OwnPace() {

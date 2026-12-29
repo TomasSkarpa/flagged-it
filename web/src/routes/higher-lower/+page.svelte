@@ -49,7 +49,6 @@
 	$: higherText = t('game.higher_lower.higher', undefined, currentLocale);
 	$: lowerText = t('game.higher_lower.lower', undefined, currentLocale);
 	$: unitText = comparison?.category === 'area' ? 'km²' : t('game.higher_lower.people', undefined, currentLocale);
-	$: scoreLabelText = t('game.higher_lower.score', [score], currentLocale);
 
 	// Country names in the current language. The game goes on when it changes.
 	let names: Record<string, string> = {};
@@ -332,11 +331,8 @@
 			</div>
 			
 			<!-- Score Display -->
-			<div class="score-overlay score-left">
+			<div class="score-overlay">
 				<ScoreChase game="higher-lower" points={Math.min(POINTS_HIGHER_LOWER_MAX, score * POINTS_HIGHER_LOWER)} />
-			</div>
-			<div class="score-overlay score-right">
-				<span>{scoreLabelText}</span>
 			</div>
 		</div>
 {/if}
@@ -592,6 +588,9 @@
 	.score-overlay {
 		position: absolute;
 		bottom: 1.5rem;
+		left: 50%;
+		transform: translateX(-50%);
+		width: min(32rem, calc(100% - 1.5rem));
 		padding: 0.5rem 1rem;
 		background: var(--color-surface);
 		border-radius: 0.5rem;
@@ -600,19 +599,15 @@
 		z-index: 10;
 	}
 	
-	.score-left {
-		left: 1.5rem;
-		max-width: min(28rem, 60vw);
+	.score-overlay :global([data-testid='chase']) {
+		margin-top: 0;
+		flex-wrap: nowrap;
 	}
 
-	.score-left :global([data-testid='chase']) {
-		margin-top: 0;
+	.score-overlay :global([data-testid='target']) {
+		flex: 1 1 0;
 	}
-	
-	.score-right {
-		right: 1.5rem;
-	}
-	
+
 	/* Animations */
 	.animate-reveal {
 		animation: revealValue 0.5s ease-out;
@@ -654,6 +649,7 @@
 		
 		.panel-image {
 			width: 80px;
+			margin-bottom: 0.5rem;
 		}
 		
 		.panel-emoji {
@@ -678,20 +674,21 @@
 		.score-overlay {
 			top: 0.5rem;
 			bottom: auto;
-			font-size: 0.875rem;
 			padding: 0.25rem 0.75rem;
 		}
 
-		.score-left {
-			left: 0.75rem;
-		}
-
-		.score-right {
-			right: 0.75rem;
-		}
-
 		.panel-content {
-			padding: 2.5rem 1rem 1rem;
+			padding: 3rem 1rem 1.5rem;
+		}
+
+		/* Room for the circle above the lower flag */
+		.panel-right .panel-content {
+			padding: 2.25rem 1rem 0.5rem;
+		}
+
+		.answer-buttons {
+			gap: 0.5rem;
+			margin: 0.5rem 0;
 		}
 	}
 
@@ -781,13 +778,9 @@
 		text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6), 0 0 4px rgba(0, 0, 0, 0.4);
 	}
 
-	/* Light mode: score overlays - more visible */
+	/* Light mode: the texts in the bar are dark, so the bar is light. */
 	:global(:root.light) .score-overlay {
-		background: rgba(0, 0, 0, 0.7);
-		color: white;
-		backdrop-filter: blur(4px);
-		font-weight: 700;
-		text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+		background: rgba(255, 255, 255, 0.92);
 	}
 
 	/* Light mode: game over screen text */

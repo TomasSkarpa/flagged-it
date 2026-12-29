@@ -1052,7 +1052,7 @@
     "_context": "Friendly error when the server does not answer or the game was interrupted. Shown to kids aged 10-15."
   },
   "scoreboard.join": {
-    "value": "Join the leaderboard",
+    "value": "Join the scoreboard",
     "_context": "Heading above nickname suggestions for a visitor without a profile."
   },
   "scoreboard.period": {
@@ -1148,7 +1148,7 @@
     "_context": "Shown after a game. {{.Badge}} is the name of the badge."
   },
   "score.open_board": {
-    "value": "See the leaderboard",
+    "value": "See the scoreboard",
     "_context": "Link to the leaderboard after a game."
   },
   "score.retry": {
@@ -1196,7 +1196,7 @@
     "_context": "Label under the player's weekly points."
   },
   "score.stat.streak": {
-    "value": "days in a row",
+    "value": "day streak",
     "_context": "Label under the number of days in a row the player has played."
   },
   "score.badges": {

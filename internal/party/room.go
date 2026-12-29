@@ -42,7 +42,7 @@ const (
 	MaxLivePlayers      = 10
 	MaxChallengePlayers = 50
 	DailyRounds         = 5
-	MaxDailyPlayers     = 5000
+	MaxDailyPlayers     = 10000
 	maxNameLen          = 16
 
 	revealDuration = 4 * time.Second
@@ -353,6 +353,9 @@ func (r *Room) Answer(p *Player, round int, optionID string, color *ColorGuess, 
 	a, err := score(r.Questions[round], optionID, color, timeLeft(start, end, now))
 	if err != nil {
 		return nil, err
+	}
+	if r.Mode == ModeDaily {
+		a.Points = dailyPoints(a.Points)
 	}
 	p.Answers[round] = a
 	p.Score += a.Points

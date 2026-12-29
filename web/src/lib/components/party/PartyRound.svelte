@@ -101,7 +101,7 @@
 
 	function factHtml(text: string): string {
 		const esc = text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-		return esc.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+		return esc.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\*([^*]+)\*/g, '<em>$1</em>');
 	}
 
 	function compareValue(id: string): string {
@@ -159,19 +159,19 @@
 		></div>
 	</div>
 	{#if view.rival}
-		<div class="flex items-center justify-between gap-3 mt-3 font-semibold text-sandy-light" data-testid="rival">
-			<span class="px-3 py-1 rounded-full border {view.you.score > view.rival.score ? 'border-warning bg-warning/20' : 'border-white/20'}">
+		<div class="flex items-center justify-between gap-2 mt-3 text-sm min-[360px]:text-base font-semibold text-sandy-light" data-testid="rival">
+			<span class="px-3 py-1 rounded-full border whitespace-nowrap {view.you.score > view.rival.score ? 'border-warning bg-warning/20' : 'border-white/20'}">
 				<span class="inline-block first-letter:uppercase">{t('scoreboard.you', undefined, L)}</span> <span class="stat-number">{view.you.score}</span>
 			</span>
 			<span aria-hidden="true">⚔️</span>
-			<span class="px-3 py-1 rounded-full border min-w-0 {view.rival.score > view.you.score ? 'border-warning bg-warning/20' : 'border-white/20'}">
+			<span class="px-3 py-1 rounded-full border min-w-0 truncate {view.rival.score > view.you.score ? 'border-warning bg-warning/20' : 'border-white/20'}">
 				<span aria-hidden="true">{view.rival.avatar}</span> <bdi>{view.rival.name}</bdi> <span class="stat-number">{view.rival.score}</span>
 			</span>
 		</div>
 	{/if}
 </div>
 
-<div class="card-game relative overflow-hidden mt-4" data-testid="round-card" data-kind={q.kind}>
+<div class="card-game relative overflow-clip mt-4" data-testid="round-card" data-kind={q.kind}>
 	<h2 class="text-xl md:text-2xl font-bold text-sandy-light text-center mb-4 mt-2">{questionText}</h2>
 
 	{#if q.kind === 'flag'}
@@ -257,7 +257,7 @@
 		<div class="grid gap-3 md:gap-4 grid-cols-1 md:grid-cols-2">
 			{#each q.options ?? [] as o (o.id)}
 				<button
-					class="w-full px-6 py-4 rounded-lg border-2 font-semibold text-left transition-all duration-200 {optionClass(o.id)} disabled:cursor-not-allowed"
+					class="w-full px-6 py-4 rounded-lg border-2 font-semibold text-start transition-all duration-200 {optionClass(o.id)} disabled:cursor-not-allowed"
 					disabled={locked}
 					on:click={() => choose(o.id)}
 				>
@@ -267,7 +267,8 @@
 		</div>
 	{/if}
 
-	<div class="min-h-[3.5rem] mt-5 text-center" aria-live="polite">
+	<!-- The result and Next stay in view on small screens. -->
+	<div class="min-h-[3.5rem] mt-5 text-center {reveal && !live ? 'reveal-bar' : ''}" aria-live="polite">
 		{#if reveal}
 			<p class="text-xl font-bold {resultGood ? 'text-success' : 'text-error'}" data-testid="result">{resultText}</p>
 			{#if !live}
@@ -289,6 +290,15 @@
 {/if}
 
 <style>
+	.reveal-bar {
+		position: sticky;
+		bottom: 0;
+		z-index: 10;
+		margin-inline: -1rem;
+		padding: 0.75rem 1rem;
+		background: var(--color-surface);
+		border-radius: 1rem;
+	}
 	.party-shape {
 		display: flex;
 		justify-content: center;

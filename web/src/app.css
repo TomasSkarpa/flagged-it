@@ -379,6 +379,7 @@
 	/* Light mode for btn-secondary specifically */
 	:root.light .btn-secondary {
 		border-color: var(--color-secondary) !important;
+		color: #0F172A;
 	}
 
 	:root.light .btn-secondary:hover {

@@ -3,7 +3,7 @@
 // reload keeps your seat and two tabs can be two players.
 import { getApiUrl } from './config';
 
-export type PartyMode = 'live' | 'challenge';
+export type PartyMode = 'live' | 'challenge' | 'daily';
 export type PartyGame = 'mix' | 'flag' | 'shape' | 'capital' | 'compare' | 'color' | 'fact';
 export type PartyKind = Exclude<PartyGame, 'mix'>;
 export type PartyPhase = 'lobby' | 'ready' | 'question' | 'reveal' | 'finished';
@@ -70,6 +70,8 @@ export interface PartyView {
 	players: PartyPlayer[];
 	question?: PartyQuestion;
 	reveal?: PartyReveal;
+	/** Daily challenge: the player to beat, up to the round you are in. */
+	rival?: { name: string; avatar: string; score: number };
 	version: number;
 }
 

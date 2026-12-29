@@ -3,6 +3,7 @@
 	import Keyboard, { layoutLetters } from '$lib/components/ui/Keyboard.svelte';
 	import type { KeyboardLayout, KeyState } from '$lib/components/ui/keyboardTypes';
 	import { guessHangman, nextHangman, startHangman, type HangmanView } from '$lib/api/hangmanGame';
+	import { POINTS_ROUND } from '$lib/utils/games';
 	import { t } from '$lib/translations';
 	import { locale } from '$lib/stores/locale';
 	import { getKeyboardLayoutForLocale } from '$lib/utils/keyboardLayout';
@@ -90,7 +91,7 @@
 	function endRound(g: HangmanView, won: boolean) {
 		queue = [];
 		isCorrect = won;
-		customMessage = won ? g.word : t('game.hangman.game_over', [g.word], L);
+		customMessage = won ? g.word : t('party.reveal.wrong', { Answer: g.word }, L);
 		showFeedback = true;
 		if (won) {
 			triggerConfetti({ particleCount: 50, spread: 60, origin: { x: 0.5, y: 0.4 }, duration: 2500 });
@@ -159,6 +160,8 @@
 				total={view.total}
 				currentRound={calculateCurrentRound(view.roundOver ? view.total - 1 : view.total, ROUNDS)}
 				totalRounds={ROUNDS}
+				game="hangman"
+				points={view.score * POINTS_ROUND}
 			/>
 
 			<GameContainer question={t('game.hangman.guess_country', undefined, L)} {showFeedback} {isCorrect} {customMessage} {error}>

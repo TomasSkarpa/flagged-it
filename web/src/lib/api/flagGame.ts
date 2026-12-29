@@ -18,6 +18,10 @@ export interface GameAnswer {
 	score: number;
 	total: number;
 	finished: boolean;
+	/** What the game is worth so far, with combos. */
+	points: number;
+	/** Right answers in a row. */
+	run: number;
 }
 
 export interface GameSession {

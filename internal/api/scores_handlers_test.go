@@ -108,15 +108,15 @@ func TestChoiceGameFromStartToPoints(t *testing.T) {
 			}
 
 			// Without a player: only a preview.
-			if code, out := call(t, scoresClaim, map[string]any{"game": name, "sessionId": sid}); code != 200 || out["saved"] != false || out["points"] != 100.0 {
+			if code, out := call(t, scoresClaim, map[string]any{"game": name, "sessionId": sid}); code != 200 || out["saved"] != false || out["points"] != 140.0 {
 				t.Errorf("preview: %d %v", code, out)
 			}
 			if code, out := call(t, scoresClaim, claim); code != 200 || out["saved"] != true || out["perfect"] != true {
 				t.Errorf("claim: %d %v", code, out)
 			}
 			call(t, scoresClaim, claim)
-			if p := points(t, token); p != 100 {
-				t.Errorf("points %d, want 100", p)
+			if p := points(t, token); p != 140 {
+				t.Errorf("points %d, want 140", p)
 			}
 		})
 	}
@@ -147,7 +147,7 @@ func TestTypedAnswers(t *testing.T) {
 		question(t, capitalGame, sid)
 	}
 	call(t, scoresClaim, map[string]any{"token": token, "game": "capital", "sessionId": sid})
-	if p := points(t, token); p != 9*pointsChoiceTyped {
+	if p := points(t, token); p != 9*pointsChoiceTyped+7*pointsCombo {
 		t.Errorf("points %d", p)
 	}
 }

@@ -8,6 +8,7 @@
 		FactsGuessHistory
 	} from '$lib/components/game';
 	import { startFactsGame, submitGuess, skipRound, nextRound, type GuessHistoryEntry } from '$lib/api/factsGame';
+	import { POINTS_ROUND } from '$lib/utils/games';
 	import { t } from '$lib/translations';
 	import { locale } from '$lib/stores/locale';
 	import { getCountryNameForLocale } from '$lib/utils/countryNames';
@@ -386,7 +387,7 @@
 		const cleanedFact = fact.replace(/^Fact \d+:\s*/i, '');
 		// Convert markdown-style bold **text** to HTML <strong>text</strong> with styling
 		// Use fact-bold class that adapts to light/dark mode
-		const formatted = cleanedFact.replace(/\*\*(.*?)\*\*/g, '<strong class="fact-bold font-bold">$1</strong>');
+		const formatted = cleanedFact.replace(/\*\*(.*?)\*\*/g, '<strong class="fact-bold font-bold">$1</strong>').replace(/\*([^*]+)\*/g, '<em>$1</em>');
 		return formatted || cleanedFact || fact;
 	}
 </script>
@@ -425,6 +426,8 @@
 					{total}
 					currentRound={calculateCurrentRound(total, totalRounds)}
 					{totalRounds}
+					game="facts"
+					points={score * POINTS_ROUND}
 				/>
 
 				<!-- Fact Display and Input - Combined in one card-game -->

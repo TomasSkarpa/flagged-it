@@ -2,6 +2,7 @@ import type { GameId } from '$lib/api/scores';
 
 /** Icon, title key and page of every game that earns points, in display order. */
 export const GAMES: { id: GameId; icon: string; title: string; route: string; howKey: string }[] = [
+	{ id: 'daily', icon: '⚡', title: 'daily.title', route: '/daily', howKey: 'scoreboard.how.daily' },
 	{ id: 'flag', icon: '🚩', title: 'game.flag.title', route: '/flag-game', howKey: 'scoreboard.how.choice' },
 	{ id: 'shape', icon: '🗺️', title: 'game.shape.title', route: '/shape-game', howKey: 'scoreboard.how.choice' },
 	{ id: 'capital', icon: '🏛️', title: 'home.game.capital.title', route: '/capital-game', howKey: 'scoreboard.how.choice' },
@@ -12,6 +13,17 @@ export const GAMES: { id: GameId; icon: string; title: string; route: string; ho
 	{ id: 'worldle', icon: '🌍', title: 'game.guessing.title', route: '/worldle-game', howKey: 'scoreboard.how.worldle' },
 	{ id: 'party', icon: '👥', title: 'home.game.party.title', route: '/party', howKey: 'scoreboard.how.party' }
 ];
+
+/** Points for a finished country in hangman and facts, and for a right answer in higher or lower. */
+export const POINTS_ROUND = 20;
+export const POINTS_HIGHER_LOWER = 10;
+export const POINTS_HIGHER_LOWER_MAX = 200;
+
+/** The flag color score turned into points, the same way the server does it. */
+export function flagColorPoints(score: number, max: number, hard: boolean): number {
+	const p = Math.floor((score * 100) / max);
+	return hard ? Math.floor((p * 3) / 2) : p;
+}
 
 /** Badges in display order. The ids come from the server. */
 export const BADGES: { id: string; icon: string }[] = [

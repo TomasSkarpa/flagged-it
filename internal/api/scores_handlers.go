@@ -45,6 +45,10 @@ func setupScoreRoutes(mw func(http.HandlerFunc) http.HandlerFunc) {
 	http.HandleFunc("/api/player/rename", mw(withScores(playerRename)))
 	http.HandleFunc("/api/player/delete", mw(withScores(playerDelete)))
 	http.HandleFunc("/api/scores/claim", mw(withScores(scoresClaim)))
+	http.HandleFunc("/api/scores/targets", mw(withScores(scoresTargets)))
+	http.HandleFunc("/api/player/friends", mw(withScores(playerFriends)))
+	http.HandleFunc("/api/daily", mw(withScores(dailyStatus)))
+	http.HandleFunc("/api/daily/join", mw(withScores(dailyJoin)))
 	http.HandleFunc("/api/leaderboard", mw(withScores(leaderboard)))
 }
 
@@ -149,16 +153,19 @@ func playerRename(w http.ResponseWriter, r *http.Request) {
 			scoreError(w, err)
 			return
 		}
+		renameDaily(player.ID, scores.Nick{Name: player.Name, Avatar: player.Avatar}, false)
 		writeJSON(w, http.StatusOK, player)
 	}
 }
 
 func playerDelete(w http.ResponseWriter, r *http.Request) {
 	if req, ok := readPlayer(w, r); ok {
+		player, _ := scoreStore.Me(req.Token)
 		if err := scoreStore.Delete(req.Token); err != nil {
 			scoreError(w, err)
 			return
 		}
+		renameDaily(player.ID, scoreStore.Suggest(1)[0], true)
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	}
 }
@@ -207,6 +214,9 @@ func scoresClaim(w http.ResponseWriter, r *http.Request) {
 			scoreError(w, err)
 			return
 		}
+		if res.Game == scores.GameDaily {
+			out.Player = linkDaily(req, out.Player)
+		}
 		reply["saved"] = true
 		reply["alreadySaved"] = out.AlreadySaved
 		reply["newBest"] = out.NewBest
@@ -226,6 +236,8 @@ var (
 const (
 	pointsChoice         = 10 // per right answer, four options
 	pointsChoiceTyped    = 15 // per right answer, typed
+	pointsCombo          = 5  // extra for every right answer from the third in a row
+	comboFrom            = 3
 	pointsHigherLower    = 10 // per right answer
 	pointsHigherLowerMax = 200
 	pointsRound          = 20 // per country in facts and hangman
@@ -248,7 +260,7 @@ func flagColorPoints(score int, hard bool) int {
 
 // finishedGame looks a game up in our own sessions and works out its points.
 func finishedGame(req claimRequest) (scores.Result, error) {
-	if req.Game == scores.GameParty {
+	if req.Game == scores.GameParty || req.Game == scores.GameDaily {
 		return finishedParty(req)
 	}
 	res := scores.Result{Game: req.Game, Keys: []string{req.Game + ":" + req.SessionID}}
@@ -269,10 +281,7 @@ func finishedGame(req claimRequest) (scores.Result, error) {
 			return res, errNoGame
 		}
 		started, answers, done = s.CreatedAt, s.Total, s.finished()
-		res.Points = s.Score * pointsChoice
-		if s.Typed {
-			res.Points = s.Score * pointsChoiceTyped
-		}
+		res.Points = s.points()
 		res.Perfect = s.Score == choiceRounds
 	case scores.GameHigherLower:
 		higherLowerGameLock.Lock()
@@ -360,7 +369,12 @@ func finishedParty(req claimRequest) (scores.Result, error) {
 		Friends: f.Players > 1,
 		Keys:    []string{"party:" + room.Code + ":" + p.ID + ":" + f.GameID},
 	}
-	if room.Mode == party.ModeChallenge {
+	if room.Mode == party.ModeDaily {
+		res.Game = scores.GameDaily
+		res.Points = f.Score
+		res.Friends = p.InvitedBy != ""
+	}
+	if room.Mode.OwnPace() {
 		// The questions stay the same, so playing it twice can't pay twice.
 		res.OnceKey = "party:" + room.Code + ":" + f.GameID
 	}

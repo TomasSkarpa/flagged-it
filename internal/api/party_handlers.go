@@ -150,7 +150,7 @@ func partyJoin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	room := partyHub.Get(req.Code)
-	if room == nil {
+	if room == nil || room.Mode == party.ModeDaily { // that one has its own way in
 		partyError(w, party.ErrNotFound)
 		return
 	}
@@ -167,7 +167,7 @@ func partyJoin(w http.ResponseWriter, r *http.Request) {
 		partyError(w, err)
 		return
 	}
-	if mode == party.ModeChallenge {
+	if mode.OwnPace() {
 		partyHub.MarkDirty()
 	}
 	writeJSON(w, http.StatusOK, partyJoinResponse{Token: p.Token, View: v})
@@ -220,7 +220,7 @@ func partyAction(act func(*party.Room, *party.Player, *http.Request, time.Time) 
 			if err = act(room, p, r, now); err == nil {
 				v = room.View(p, partyLocale(r), partyHub.Lookup(), now)
 			}
-			challenge = room.Mode == party.ModeChallenge
+			challenge = room.Mode.OwnPace()
 		}) {
 			return
 		}
@@ -282,7 +282,9 @@ func partyLeave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if withPlayer(w, r, func(room *party.Room, p *party.Player, now time.Time) {
-		room.Leave(p, now)
+		if room.Mode != party.ModeDaily {
+			room.Leave(p, now)
+		}
 	}) {
 		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	}

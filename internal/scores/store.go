@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -27,12 +28,13 @@ const (
 	GameWorldle     = "worldle"
 	GameFacts       = "facts"
 	GameParty       = "party"
+	GameDaily       = "daily"
 )
 
 var games = map[string]bool{
 	GameFlag: true, GameFlagColor: true, GameShape: true, GameCapital: true,
 	GameHigherLower: true, GameHangman: true, GameWorldle: true, GameFacts: true,
-	GameParty: true,
+	GameParty: true, GameDaily: true,
 }
 
 // ValidGame reports whether id is a game that earns points.
@@ -53,6 +55,7 @@ const (
 const (
 	explorerGames = 5
 	maxPlayers    = 50000
+	maxFriends    = 200
 	maxGamesADay  = 150 // far above real play; stops scripts from farming points
 	claimTTL      = 8 * 24 * time.Hour
 	inactiveTTL   = 400 * 24 * time.Hour
@@ -97,6 +100,8 @@ type Player struct {
 	Streak     int                  `json:"streak"`
 	BestStreak int                  `json:"bestStreak"`
 	Badges     []string             `json:"badges"`
+	WeekDays   []int                `json:"weekDays,omitempty"` // points by day, Monday first
+	Friends    []string             `json:"friends,omitempty"`  // ids; both sides have each other
 }
 
 type claim struct {
@@ -302,6 +307,11 @@ func (s *Store) Delete(token string) error {
 		return err
 	}
 	s.remove(p)
+	for _, id := range p.Friends {
+		if f := s.players[id]; f != nil {
+			f.Friends = slices.DeleteFunc(f.Friends, func(x string) bool { return x == p.ID })
+		}
+	}
 	for k, c := range s.claims {
 		if c.PlayerID == p.ID {
 			c.PlayerID = "" // still used up, but no longer linked to anyone
@@ -396,7 +406,12 @@ func (s *Store) Record(token string, r Result) (Outcome, error) {
 	if w := weekKey(now); p.Week != w {
 		p.Week = w
 		p.WeekPoints = map[string]int{}
+		p.WeekDays = nil
 	}
+	if len(p.WeekDays) != 7 {
+		p.WeekDays = make([]int, 7)
+	}
+	p.WeekDays[(int(now.Weekday())+6)%7] += r.Points
 	g := p.Games[r.Game]
 	if g == nil {
 		g = &GameStat{}
@@ -433,7 +448,7 @@ func (p *Player) streakAlive(now time.Time) bool {
 func (p *Player) award(r Result) []string {
 	solo := 0
 	for id := range p.Games {
-		if id != GameParty {
+		if id != GameParty && id != GameDaily {
 			solo++
 		}
 	}
@@ -483,6 +498,8 @@ type Summary struct {
 	Plays      int                 `json:"plays"`
 	Games      map[string]GameStat `json:"games"`
 	Badges     []string            `json:"badges"`
+	WeekDays   []int               `json:"weekDays"` // points by day, Monday first
+	Friends    int                 `json:"friends"`
 }
 
 func (s *Store) summary(p *Player) Summary {
@@ -494,6 +511,15 @@ func (s *Store) summary(p *Player) Summary {
 		PlayedDay:  p.Day == today,
 		Games:      make(map[string]GameStat, len(p.Games)),
 		Badges:     append([]string{}, p.Badges...),
+		WeekDays:   make([]int, 7),
+	}
+	if p.Week == weekKey(now) {
+		copy(sum.WeekDays, p.WeekDays)
+	}
+	for _, id := range p.Friends {
+		if s.players[id] != nil {
+			sum.Friends++
+		}
 	}
 	if p.streakAlive(now) {
 		sum.Streak = p.Streak

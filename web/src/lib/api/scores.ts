@@ -11,7 +11,8 @@ export type GameId =
 	| 'hangman'
 	| 'worldle'
 	| 'facts'
-	| 'party';
+	| 'party'
+	| 'daily';
 
 export type BoardPeriod = 'week' | 'all';
 
@@ -31,6 +32,8 @@ export interface Player extends Nick {
 	plays: number;
 	games: Partial<Record<GameId, { points: number; plays: number; best: number }>>;
 	badges: string[];
+	weekDays?: number[]; // points by day, Monday first
+	friends?: number;
 }
 
 export interface BoardRow extends Nick {
@@ -50,8 +53,8 @@ export interface Board {
 
 /** Which finished game to save: a solo session, or a seat in a party room. */
 export type FinishedGame =
-	| { game: Exclude<GameId, 'party'>; sessionId: string }
-	| { game: 'party'; code: string; seat: string };
+	| { game: Exclude<GameId, 'party' | 'daily'>; sessionId: string }
+	| { game: 'party' | 'daily'; code: string; seat: string };
 
 export interface ClaimResult {
 	points: number;
@@ -70,7 +73,7 @@ export class ScoresError extends Error {
 	}
 }
 
-async function request<T>(path: string, body?: unknown): Promise<T> {
+export async function request<T>(path: string, body?: unknown): Promise<T> {
 	let res: Response;
 	try {
 		res = await fetch(
@@ -96,6 +99,18 @@ export const renamePlayer = (token: string, name: string) => request<Player>('/p
 export const deletePlayer = (token: string) => request<{ ok: boolean }>('/player/delete', { token });
 export const claimPoints = (game: FinishedGame, token: string) =>
 	request<ClaimResult>('/scores/claim', { ...game, token });
+
+/** A score to beat in one game: a friend's, another player's or your own best. */
+export interface Target extends Nick {
+	kind: 'friend' | 'player' | 'self';
+	points: number;
+}
+
+/** Scores to beat, lowest first. */
+export const fetchTargets = (token: string, game: GameId) =>
+	request<{ targets: Target[] }>('/scores/targets', { token, game }).then((r) => r.targets);
+export const fetchFriends = (token: string) =>
+	request<{ rows: BoardRow[] }>('/player/friends', { token }).then((r) => r.rows);
 
 export function fetchBoard(period: BoardPeriod, game: GameId | '', me = ''): Promise<Board> {
 	return request<Board>(`/leaderboard?${new URLSearchParams({ period, game, me })}`);

@@ -3,6 +3,7 @@
 	import { locale } from '$lib/stores/locale';
 	import { onMount } from 'svelte';
 	import { player } from '$lib/stores/player';
+	import DailyCard from '$lib/components/daily/DailyCard.svelte';
 	import type { GameId } from '$lib/api/scores';
 
 	onMount(() => {
@@ -144,30 +145,26 @@
 			{/if}
 		</header>
 		
-		<!-- Leaderboard -->
-		<a
-			href="/scoreboard"
-			class="card-game !p-5 mb-8 flex items-center gap-4 no-underline transition-all duration-300 hover:shadow-glow !border-warning/50"
-			data-testid="home-leaderboard"
-		>
-			<span class="text-4xl leading-none" aria-hidden="true">{me ? me.avatar : '🏆'}</span>
-			<span class="flex-1 min-w-0">
-				{#if me}
-					<strong class="block text-xl text-sandy-light leading-tight"><bdi>{me.name}</bdi></strong>
-					<span class="text-text-muted">
-						{#if me.weekRank}
-							{t('score.rank_week', { Rank: me.weekRank }, currentLocale)} · ⭐ {me.weekPoints}{#if me.streak > 1}&nbsp;· 🔥 {me.streak}{/if}
-						{:else}
-							{t('score.start_week', undefined, currentLocale)}
-						{/if}
-					</span>
-				{:else}
-					<strong class="block text-xl text-sandy-light leading-tight">{t('home.leaderboard.title', undefined, currentLocale)}</strong>
-					<span class="text-text-muted">{t('home.leaderboard.description', undefined, currentLocale)}</span>
-				{/if}
-			</span>
-			<span class="text-2xl text-sandy-light rtl:rotate-180" aria-hidden="true">→</span>
-		</a>
+		<DailyCard />
+
+		<!-- How I'm doing -->
+		{#if me}
+			<a href="/scoreboard" class="flex items-center gap-3 px-4 py-3 mb-8 rounded-xl bg-white/5 no-underline hover:bg-white/10" data-testid="home-me">
+				<span class="text-2xl leading-none" aria-hidden="true">{me.avatar}</span>
+				<span class="flex-1 min-w-0 text-text-muted leading-tight">
+					<strong class="text-sandy-light"><bdi>{me.name}</bdi></strong>
+					·
+					{#if me.weekRank}
+						{t('score.rank_week', { Rank: me.weekRank }, currentLocale)} · ⭐ {me.weekPoints}{#if me.streak > 1}&nbsp;· 🔥 {me.streak}{/if}
+					{:else}
+						{t('score.start_week', undefined, currentLocale)}
+					{/if}
+				</span>
+				<span class="text-xl text-sandy-light rtl:rotate-180" aria-hidden="true">→</span>
+			</a>
+		{:else}
+			<div class="mb-8"></div>
+		{/if}
 
 		<!-- Games Grid -->
 		<div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-12">

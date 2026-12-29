@@ -25,10 +25,12 @@
 	let gameLocale = '';
 
 	$: L = $locale;
-	$: localLayout = LATIN.includes(getKeyboardLayoutForLocale(L)) ? 'english' : getKeyboardLayoutForLocale(L);
-	$: layout = view?.english ? ('english' as KeyboardLayout) : localLayout;
-	// The word is in the old language: start again when the language changes.
-	$: if (screen === 'play' && gameLocale && L !== gameLocale) void start();
+	function layoutFor(loc: string): KeyboardLayout {
+		const own = getKeyboardLayoutForLocale(loc);
+		return LATIN.includes(own) ? 'english' : own;
+	}
+	// The words stay in the language the game started in, and so do the keys.
+	$: layout = view?.english ? ('english' as KeyboardLayout) : layoutFor(gameLocale || L);
 
 	async function start(event?: CustomEvent<{ region?: string }>) {
 		if (event) selectedRegion = event.detail.region ?? '';
@@ -36,7 +38,7 @@
 		isLoading = true;
 		error = null;
 		try {
-			show(await startHangman(selectedRegion, layoutLetters(localLayout)));
+			show(await startHangman(selectedRegion, layoutLetters(layoutFor(L))));
 			screen = 'play';
 		} catch {
 			error = t('common.try_again', undefined, L);
@@ -48,13 +50,24 @@
 
 	function show(next: HangmanView) {
 		view = next;
+		queue = [];
 		keyStates = {};
 		showFeedback = false;
 		customMessage = '';
 	}
 
-	async function press(letter: string) {
-		if (!view || screen !== 'play' || showFeedback || isLoading || keyStates[letter]) return;
+	// Letters typed quickly wait for their turn.
+	let queue: string[] = [];
+
+	function press(letter: string) {
+		if (screen !== 'play' || showFeedback || keyStates[letter] || queue.includes(letter)) return;
+		queue.push(letter);
+		if (!isLoading) void playNext();
+	}
+
+	async function playNext() {
+		const letter = queue[0];
+		if (!view || !letter) return;
 		const id = view.sessionId;
 		isLoading = true;
 		error = null;
@@ -63,15 +76,19 @@
 			if (view?.sessionId !== id) return; // restarted meanwhile
 			view = g;
 			if (!g.repeated) keyStates = { ...keyStates, [letter]: g.hit ? 'correct' : 'incorrect' };
+			queue.shift();
 			if (g.roundOver) endRound(g, g.won);
 		} catch {
+			queue = [];
 			error = t('common.try_again', undefined, L);
 		} finally {
 			isLoading = false;
 		}
+		if (queue.length) void playNext();
 	}
 
 	function endRound(g: HangmanView, won: boolean) {
+		queue = [];
 		isCorrect = won;
 		customMessage = won ? g.word : t('game.hangman.game_over', [g.word], L);
 		showFeedback = true;
@@ -85,21 +102,28 @@
 				screen = 'over';
 				return;
 			}
-			try {
-				show(await nextHangman(g.sessionId));
-			} catch {
-				showFeedback = false;
-				error = t('common.try_again', undefined, L);
-				screen = 'setup';
+			for (let tries = 0; ; tries++) {
+				try {
+					return show(await nextHangman(g.sessionId));
+				} catch {
+					if (tries === 3) break;
+					await new Promise((r) => setTimeout(r, 1500));
+				}
 			}
+			showFeedback = false;
+			error = t('common.try_again', undefined, L);
+			screen = 'setup';
 		}, 2500);
 	}
 
 	// A real keyboard works too.
 	function handleKeydown(e: KeyboardEvent) {
 		if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;
-		const key = e.key.normalize('NFD')[0].toLocaleUpperCase();
-		if (layoutLetters(layout).includes(key)) void press(key);
+		const keys = layoutLetters(layout);
+		// Й or ئ are keys of their own; only other accents are dropped.
+		const typed = e.key.toUpperCase();
+		const key = keys.includes(typed) ? typed : typed.normalize('NFD')[0];
+		if (keys.includes(key)) press(key);
 	}
 </script>
 

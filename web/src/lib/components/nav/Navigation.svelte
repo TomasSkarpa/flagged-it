@@ -282,4 +282,11 @@
 	:global(:root.light) .mobile-menu {
 		border-top-color: rgba(0, 0, 0, 0.1);
 	}
+
+	/* The smallest phones: the globe is enough. */
+	@media (max-width: 360px) {
+		.logo-text {
+			display: none;
+		}
+	}
 </style>

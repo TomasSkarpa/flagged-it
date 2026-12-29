@@ -912,6 +912,7 @@ func (h *FactsGameHandler) SubmitGuess(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]interface{}{
 			"isValidGuess": false,
+			"repeated":     result.Repeated,
 			"error":        result.Error,
 		})
 		return

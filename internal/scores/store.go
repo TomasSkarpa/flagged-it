@@ -183,18 +183,15 @@ func (s *Store) freeNick(k Nick) Nick {
 
 // claimName checks name and returns a free version of it.
 func (s *Store) claimName(name string) (Nick, error) {
-	k, ok := parseNick(name)
+	if _, ok := parseNick(name); !ok {
+		return Nick{}, ErrBadName
+	}
+	// We pick the number, not the player: "Turbo Panda 69" can't be ordered.
+	k, ok := parseNick(plainName(name))
 	if !ok {
 		return Nick{}, ErrBadName
 	}
-	if s.names[k.Name] {
-		// Taken since it was suggested: number it from the plain name.
-		if plain, ok := parseNick(plainName(k.Name)); ok {
-			k = plain
-		}
-		k = s.freeNick(k)
-	}
-	return k, nil
+	return s.freeNick(k), nil
 }
 
 func plainName(name string) string {

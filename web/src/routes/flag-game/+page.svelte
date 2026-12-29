@@ -13,7 +13,7 @@
 	import type { Country } from '$lib/types';
 	import { t } from '$lib/translations';
 	import { locale } from '$lib/stores/locale';
-	import { getCountryNameForLocale, findCountryByName } from '$lib/utils/countryNames';
+	import { getCountryNameForLocale } from '$lib/utils/countryNames';
 	import { calculateCurrentRound } from '$lib/utils/gameUtils';
 	import { fetchCountriesListForLocale } from '$lib/utils/countriesLoader';
 	import { browser } from '$app/environment';
@@ -215,19 +215,13 @@
 		error = null;
 
 		try {
-			// Find country by name using reusable utility
-			const matchedCountry = findCountryByName(allCountries, countryName, currentLocale);
-
-			if (!matchedCountry) {
-				error = t('game.guessing.not_found', undefined, currentLocale) || 'Country not found';
-				isLoading = false;
-				setTimeout(() => {
-					guessInputElement?.focus();
-				}, 0);
+			// The server finds the country; it knows everyday names too.
+			const result = await submitAnswer(sessionId, currentQuestion.questionId, countryName);
+			if (result.unknown) {
+				error = t('game.guessing.not_found', undefined, currentLocale);
+				setTimeout(() => guessInputElement?.focus(), 0);
 				return;
 			}
-
-			const result = await submitAnswer(sessionId, currentQuestion.questionId, matchedCountry.cca2);
 			isCorrect = result.correct;
 			const correctCountry = allCountries.find(c => c.cca2 === result.correctCca2);
 			correctAnswer = correctCountry ? getCountryNameForLocale(correctCountry) : result.correctName;
@@ -315,7 +309,7 @@
 			<GameHeader
 				{score}
 				{total}
-				currentRound={calculateCurrentRound(total, totalRounds)}
+				currentRound={calculateCurrentRound(showFeedback ? total - 1 : total, totalRounds)}
 				{totalRounds}
 			/>
 			

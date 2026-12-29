@@ -1,5 +1,9 @@
 <script lang="ts">
 	import type { GuessHistoryEntry } from '$lib/api/factsGame';
+	import { t } from '$lib/translations';
+	import { locale } from '$lib/stores/locale';
+
+	$: L = $locale;
 
 	export let guesses: GuessHistoryEntry[] = [];
 
@@ -43,14 +47,14 @@
 
 {#if guesses.length > 0}
 	<div class="w-full">
-		<h3 class="text-lg font-semibold text-sandy-light mb-4">Previous Guesses</h3>
+		<h3 class="text-lg font-semibold text-sandy-light mb-4">{t('game.guessing.history', undefined, L)}</h3>
 		<div class="card-game overflow-x-auto">
 			<table class="w-full border-collapse">
 				<thead>
 					<tr class="border-b-2 border-white/20">
-						<th class="px-4 py-3 text-left font-semibold">Status</th>
-						<th class="px-4 py-3 text-left font-semibold">Flag</th>
-						<th class="px-4 py-3 text-left font-semibold">Country</th>
+						<th class="px-4 py-3"></th>
+						<th class="px-4 py-3 text-left font-semibold">{t('game.guessing.flag', undefined, L)}</th>
+						<th class="px-4 py-3 text-left font-semibold">{t('game.guessing.country', undefined, L)}</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -78,7 +82,7 @@
 								{#if entry.country}
 									{entry.country.name}
 								{:else if isSkipEntry(entry)}
-									<span class="text-text-muted">Skip / I don't know</span>
+									<span class="text-text-muted">—</span>
 								{:else}
 									<span class="text-text-muted italic">{entry.guess}</span>
 								{/if}

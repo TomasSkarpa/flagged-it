@@ -154,7 +154,7 @@
 			
 			// Check if guess is valid (country exists)
 			if (result.isValidGuess === false) {
-				error = t('game.guessing.not_found', undefined, currentLocale);
+				error = t(result.repeated ? 'game.worldle.repeated' : 'game.guessing.not_found', undefined, currentLocale);
 				isLoading = false;
 				// Focus input so user can correct their guess
 				setTimeout(() => {
@@ -234,10 +234,23 @@
 				}, 1500);
 			}
 		} catch (err) {
-			error = t('common.try_again', undefined, currentLocale);
 			console.error('Submit guess error:', err);
+			// Maybe only the reply got lost: ask where the game is.
+			await handleNextRound();
+			if (!gameFinished) error = t('common.try_again', undefined, currentLocale);
 		} finally {
 			isLoading = false;
+		}
+	}
+
+	async function nextRoundWithRetry(id: string) {
+		for (let tries = 0; ; tries++) {
+			try {
+				return await nextRound(id);
+			} catch (err) {
+				if (tries === 3) throw err;
+				await new Promise((r) => setTimeout(r, 1500));
+			}
 		}
 	}
 
@@ -254,7 +267,7 @@
 		correctCountryName = '';
 
 		try {
-			const result = await nextRound(sessionId);
+			const result = await nextRoundWithRetry(sessionId);
 			currentFact = result.currentFact;
 			factNumber = result.factNumber;
 			triesLeft = result.triesLeft;
@@ -268,6 +281,7 @@
 		} catch (err) {
 			error = t('common.try_again', undefined, currentLocale);
 			console.error('Next round error:', err);
+			gameStarted = false; // the game is gone from the server
 		} finally {
 			isLoading = false;
 		}
@@ -537,13 +551,13 @@
 	}
 
 	.feedback-overlay.overlay-success {
-		/* Match GameContainer feedback: bg-success/50 */
-		background-color: color-mix(in srgb, var(--color-success) 50%, transparent);
+		/* Same as in GameContainer */
+		background-color: rgba(6, 95, 70, 0.96);
 	}
 
 	.feedback-overlay.overlay-error {
-		/* Match GameContainer feedback: bg-error/50 */
-		background-color: color-mix(in srgb, var(--color-error) 50%, transparent);
+		/* Same as in GameContainer */
+		background-color: rgba(153, 27, 27, 0.96);
 	}
 
 	.feedback-overlay.overlay-skip {
@@ -564,11 +578,11 @@
 	}
 
 	:global(:root.light) .feedback-overlay.overlay-success {
-		background-color: color-mix(in srgb, var(--color-success) 50%, transparent) !important;
+		background-color: rgba(209, 250, 229, 0.98) !important;
 	}
 
 	:global(:root.light) .feedback-overlay.overlay-error {
-		background-color: color-mix(in srgb, var(--color-error) 50%, transparent) !important;
+		background-color: rgba(254, 226, 226, 0.98) !important;
 	}
 
 	:global(:root.light) .feedback-overlay.overlay-skip {

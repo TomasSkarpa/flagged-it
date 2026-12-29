@@ -1346,5 +1346,17 @@
   "game.facts.english_only": {
     "value": "The facts are in English only.",
     "_context": "Note under a fact when the page is in another language."
+  },
+  "score.zero": {
+    "value": "No points this time. Try again!",
+    "_context": "Shown after a game that gave no points."
+  },
+  "game.worldle.how": {
+    "value": "Which country am I thinking of? Guess any country and you get clues.",
+    "_context": "Instruction above the input in the country guessing game."
+  },
+  "game.worldle.clues": {
+    "value": "▲ it has more, ▼ it has less. Yellow and orange are close.",
+    "_context": "Explains the arrows and colors of the clues. 'It' is the secret country."
   }
 }

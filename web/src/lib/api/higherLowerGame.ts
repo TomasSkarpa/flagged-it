@@ -67,13 +67,15 @@ export async function startHigherLowerGame(
 
 export async function submitHigherLowerAnswer(
 	sessionId: string,
-	answer: 'higher' | 'lower'
+	answer: 'higher' | 'lower',
+	/** The country being judged, so a repeated request isn't taken for the next one. */
+	right?: string
 ): Promise<HigherLowerAnswerResponse> {
 	const currentLocale = getCurrentLocale();
 	const response = await fetch(getApiUrl(API_ENDPOINTS.HIGHER_LOWER_ANSWER), {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ sessionId, answer, locale: currentLocale }),
+		body: JSON.stringify({ sessionId, answer, right, locale: currentLocale }),
 	});
 	if (!response.ok) {
 		throw new Error('Failed to submit answer');

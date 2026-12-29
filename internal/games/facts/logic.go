@@ -36,6 +36,7 @@ type Logic struct {
 	state      *State
 	roundCount int
 	played     map[string]bool // countries already used in this game
+	guessed    map[string]bool // in this round
 }
 
 // NewLogic creates a new facts game logic instance
@@ -70,7 +71,7 @@ func (l *Logic) NewRound() error {
 	// Find countries that have facts available
 	var availableCountries []models.Country
 	for _, country := range l.countries {
-		if f := l.factsData[country.CCA2]; len(f.Facts) > 0 && !l.played[country.CCA2] {
+		if !l.played[country.CCA2] && len(l.fairFacts(country)) > 0 {
 			availableCountries = append(availableCountries, country)
 		}
 	}
@@ -82,7 +83,8 @@ func (l *Logic) NewRound() error {
 	l.state.CurrentCountry = &availableCountries[rand.Intn(len(availableCountries))]
 	l.played[l.state.CurrentCountry.CCA2] = true
 	l.state.RoundOver = false
-	l.state.CurrentFacts = l.factsData[l.state.CurrentCountry.CCA2].Facts
+	l.state.CurrentFacts = l.fairFacts(*l.state.CurrentCountry)
+	l.guessed = map[string]bool{}
 	l.state.CurrentFact = 0
 	l.state.CurrentFactText = ""
 	l.state.TriesLeft = 3
@@ -90,6 +92,17 @@ func (l *Logic) NewRound() error {
 	l.state.GuessHistory = []GuessHistoryEntry{}
 
 	return nil
+}
+
+// fairFacts are the facts about c that don't name it.
+func (l *Logic) fairFacts(c models.Country) []string {
+	out := []string{}
+	for _, f := range l.factsData[c.CCA2].Facts {
+		if !strings.Contains(strings.ToLower(f), strings.ToLower(c.Name.Common)) {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 // GetCurrentFact returns the current fact to display
@@ -138,6 +151,12 @@ func (l *Logic) MakeGuess(guess string, locale string) (*GuessResult, error) {
 			Error:        "Country not found",
 		}, nil
 	}
+
+	// The same wrong country again: don't take a try for it.
+	if l.guessed[guessedCountry.CCA2] {
+		return &GuessResult{IsValidGuess: false, Repeated: true, Error: "Country already guessed"}, nil
+	}
+	l.guessed[guessedCountry.CCA2] = true
 
 	// Check if guess matches the correct country
 	isCorrect := guessedCountry.CCA2 == l.state.CurrentCountry.CCA2
@@ -237,6 +256,7 @@ func (l *Logic) findCountry(name string, locale string) *models.Country {
 // GuessResult represents the result of a guess
 type GuessResult struct {
 	IsValidGuess   bool
+	Repeated       bool
 	IsCorrect      bool
 	Error          string
 	CorrectCountry *models.Country

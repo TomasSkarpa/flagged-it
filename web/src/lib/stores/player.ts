@@ -42,6 +42,13 @@ function createPlayerStore() {
 		store.set(s);
 	}
 
+	// Picked or changed in another tab.
+	if (typeof window !== 'undefined') {
+		window.addEventListener('storage', (e) => {
+			if (e.key === KEY || e.key === null) store.set(load());
+		});
+	}
+
 	const token = () => get(store)?.token ?? '';
 
 	/** Runs a call as the player. If the server no longer knows them, forget them here too. */

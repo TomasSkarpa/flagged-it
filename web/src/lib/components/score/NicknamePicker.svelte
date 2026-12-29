@@ -46,11 +46,11 @@
 
 <div data-testid="nickname-picker">
 	<p class="font-semibold text-sandy-light mb-3">{t('score.nick.title', undefined, L)}</p>
-	<div class="grid grid-cols-2 gap-2 mb-3">
+	<div class="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2 mb-3">
 		{#each nicks as n (n.name)}
 			<button
 				type="button"
-				class="flex items-center gap-2 px-3 py-3 rounded-lg border-2 border-white/20 bg-white/10 text-sandy-light font-semibold text-left hover:border-accent transition-colors disabled:opacity-50"
+				class="flex items-center gap-2 min-w-0 px-2 sm:px-3 py-3 rounded-lg border-2 border-white/20 bg-white/10 text-sandy-light font-semibold text-left hover:border-accent transition-colors disabled:opacity-50"
 				disabled={busy}
 				on:click={() => pick(n.name)}
 			>

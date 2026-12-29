@@ -6,6 +6,8 @@
 	import LoadingSpinner from '$lib/components/ui/LoadingSpinner.svelte';
 	import PartySetup from '$lib/components/party/PartySetup.svelte';
 	import PartyJoin from '$lib/components/party/PartyJoin.svelte';
+	import GamePoints from '$lib/components/score/GamePoints.svelte';
+	import { player } from '$lib/stores/player';
 	import PartyLobby from '$lib/components/party/PartyLobby.svelte';
 	import PartyChallengeReady from '$lib/components/party/PartyChallengeReady.svelte';
 	import PartyRound from '$lib/components/party/PartyRound.svelte';
@@ -34,6 +36,8 @@
 	let screen: Screen = 'loading';
 	let code = '';
 	let token = '';
+	// The host started again before this player saved their points.
+	let unsaved = false;
 	let name = '';
 	let view: PartyView | null = null;
 	let busy = false;
@@ -59,6 +63,8 @@
 		if (view && (v.phase !== view.phase || v.round !== view.round) && v.phase !== 'reveal') {
 			window.scrollTo({ top: 0, behavior: 'smooth' });
 		}
+		if (v.phase === 'lobby' && view?.phase === 'finished') unsaved = !$player;
+		else if (v.phase !== 'lobby') unsaved = false;
 		view = v;
 	}
 
@@ -92,7 +98,7 @@
 	}
 
 	onMount(async () => {
-		name = loadName();
+		name = loadName() || ($player?.player.name ?? '').slice(0, 16);
 		const c = new URLSearchParams(window.location.search).get('code')?.toUpperCase() ?? '';
 		if (!c) {
 			screen = 'setup';
@@ -196,6 +202,9 @@
 		{:else if view}
 			{#if view.phase === 'lobby'}
 				<PartyLobby {view} {shareUrl} isLoading={busy} on:start={() => handleAction('start')} on:leave={handleLeave} />
+				{#if unsaved}
+					<div class="max-w-xl mx-auto mt-6"><GamePoints finished={{ game: 'party', code, seat: token }} /></div>
+				{/if}
 			{:else if view.phase === 'ready'}
 				<PartyChallengeReady {view} isLoading={busy} on:start={() => handleAction('start')} />
 			{:else if (view.phase === 'question' || view.phase === 'reveal') && view.question}

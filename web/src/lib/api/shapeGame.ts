@@ -35,6 +35,8 @@ export interface ShapeQuestion {
 }
 
 export interface ShapeAnswer {
+	/** Typed answers only: not a country we know. The question stays open. */
+	unknown?: boolean;
 	correct: boolean;
 	correctCca2: string;
 	correctName: string;

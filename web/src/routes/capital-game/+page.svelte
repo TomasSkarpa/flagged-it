@@ -314,7 +314,7 @@
 			<GameHeader
 				{score}
 				{total}
-				currentRound={calculateCurrentRound(total, totalRounds)}
+				currentRound={calculateCurrentRound(showFeedback ? total - 1 : total, totalRounds)}
 				{totalRounds}
 			/>
 			
@@ -385,10 +385,10 @@
 				{#if showFeedback}
 					<div 
 						class="absolute inset-0 flex items-center justify-center rounded-card animate-fade-in z-20
-							{isCorrect ? 'bg-success/50' : 'bg-error/50'}"
+							{isCorrect ? 'overlay-right' : 'overlay-wrong'}"
 					>
 						<div class="text-center">
-							<div class="text-6xl mb-4">{isCorrect ? '✓' : '✗'}</div>
+							<div class="text-6xl mb-4 text-white">{isCorrect ? '✓' : '✗'}</div>
 							<p class="text-3xl font-bold text-white">{isCorrect ? t('game.correct_short', undefined, currentLocale) : t('game.wrong_short', undefined, currentLocale)}</p>
 							{#if !isCorrect && correctCapital}
 								<p class="text-xl text-white/90 mt-2">{correctCapital}</p>

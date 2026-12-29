@@ -49,10 +49,17 @@
 	{:else if !result}
 		<div class="h-14 rounded-lg bg-white/10 animate-pulse"></div>
 	{:else}
-		<p class="text-4xl font-bold text-sandy-light leading-tight" data-testid="points">
-			⭐ +{result.points}
-			<span class="text-xl font-semibold">{t('score.points', undefined, L)}</span>
-		</p>
+		{#if result.points > 0}
+			<p class="text-4xl font-bold text-sandy-light leading-tight" data-testid="points">
+				⭐ +{result.points}
+				<span class="text-xl font-semibold">{t('score.points', undefined, L)}</span>
+			</p>
+		{:else}
+			<p class="text-lg font-semibold text-sandy-light" data-testid="points">{t('score.zero', undefined, L)}</p>
+		{/if}
+		{#if result.alreadySaved}
+			<p class="text-text-muted">{t('score.error.claimed', undefined, L)}</p>
+		{/if}
 		{#if me}
 			{#if result.newBest}
 				<p class="font-semibold text-sandy-light mt-1">🎉 {t('score.new_best', undefined, L)}</p>
@@ -74,7 +81,7 @@
 			</p>
 		{:else if picking}
 			<div class="mt-4 text-left"><NicknamePicker on:done={save} /></div>
-		{:else}
+		{:else if result.points > 0}
 			<p class="text-text-muted mt-1 mb-3">{t('score.save_hint', undefined, L)}</p>
 			<button type="button" class="btn-primary px-8 py-3 text-lg font-bold" on:click={() => (picking = true)}>
 				🏆 {t('score.save', undefined, L)}

@@ -3,14 +3,17 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"flagged-it/internal/data/models"
 	"flagged-it/internal/scores"
+	"flagged-it/internal/utils"
 )
 
 // call runs a handler with a JSON body and decodes the JSON reply.
@@ -267,6 +270,51 @@ func TestButtonsWinOverNames(t *testing.T) {
 			t.Errorf("%s was marked wrong", code)
 		}
 	}
+}
+
+func TestEverydayNames(t *testing.T) {
+	for name, want := range map[string]string{
+		"Česká republika": "CZ", "Velká Británie": "GB", "anglie": "GB", "Holandsko": "NL", "Spojené státy": "US",
+		"Amerika": "US", "Jižní Afrika": "ZA", "Barma": "MM", "Niger": "NE", "Korea": "KR", "Kongo": "CG",
+	} {
+		if c := utils.FindCountryByGuess(name, "cs", countries); c == nil || c.CCA2 != want {
+			t.Errorf("%s: got %+v", name, c)
+		}
+	}
+	for _, c := range countries {
+		for alias, code := range map[string]string{"Guatemala": "GT", "Washington D.C.": "US", "Washington": "US", "Mexiko": "MX"} {
+			if c.CCA2 == code && !isCapital(c, alias, "cs") {
+				t.Errorf("%s is not accepted as a capital", alias)
+			}
+		}
+	}
+}
+
+func TestShapeHasNoName(t *testing.T) {
+	_, q := startChoice(t, shapeGame, map[string]any{"locale": "cs", "typed": true})
+	f := q["geoJson"].(map[string]any)["features"].([]any)[0].(map[string]any)
+	if f["id"] != "" || f["properties"].(map[string]any)["name"] != "" || f["geometry"] == nil {
+		t.Errorf("the shape gives the answer away: %v %v", f["id"], f["properties"])
+	}
+}
+
+func TestSlowConnectionDoesNotBlockOthers(t *testing.T) {
+	var mu sync.Mutex
+	h := serialize(&mu, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusTeapot) })
+	body, slow := io.Pipe()
+	done := make(chan struct{})
+	go func() {
+		h(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/", body))
+		close(done)
+	}()
+	_, _ = slow.Write([]byte("{")) // the slow request is being read now
+	rec := httptest.NewRecorder()
+	h(rec, httptest.NewRequest(http.MethodPost, "/", strings.NewReader("{}")))
+	if rec.Code != http.StatusTeapot {
+		t.Errorf("status %d", rec.Code)
+	}
+	_ = slow.Close()
+	<-done
 }
 
 func TestTooManySessions(t *testing.T) {

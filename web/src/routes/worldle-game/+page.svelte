@@ -229,8 +229,9 @@
 		return hasTranslation(key, 'en') ? t(key, undefined, loc) : region;
 	}
 
-	function getCountryNameForGuess(guess: GuessEntry): string {
-		const country = allCountries.find(c => c.cca2 === guess.country.cca2);
+	// The list is passed in so names change with the language.
+	function nameOf(guess: GuessEntry, list: Country[]): string {
+		const country = list.find(c => c.cca2 === guess.country.cca2);
 		return country ? getCountryNameForLocale(country) : guess.country.name;
 	}
 </script>
@@ -271,7 +272,7 @@
 
 				<!-- Guess Input -->
 				<div class="card-game max-w-2xl mx-auto">
-					<p class="text-lg text-text-muted mb-4 text-center">{makeGuessText}</p>
+					<p class="text-lg text-text-muted mb-4 text-center">{t('game.worldle.how', undefined, currentLocale)}</p>
 					<div class="flex flex-col sm:flex-row gap-4">
 						<input
 							type="text"
@@ -293,6 +294,9 @@
 					{#if error}
 						<p class="text-error mt-4 text-center">{error}</p>
 					{/if}
+					{#if guesses.length > 0}
+						<p class="text-text-muted text-center mt-4 mb-0" data-testid="clue-help">{t('game.worldle.clues', undefined, currentLocale)}</p>
+					{/if}
 					<div class="text-center mt-4">
 						<button type="button" class="px-4 py-2 text-text-muted underline" disabled={isLoading} on:click={handleGiveUp}>
 							🏳️ {t('game.worldle.give_up', undefined, currentLocale)}
@@ -300,52 +304,34 @@
 					</div>
 				</div>
 
-				<!-- Guess History Table -->
+				<!-- Guesses, newest first. The clues must fit a phone without scrolling sideways. -->
 				{#if guesses.length > 0}
-					<div class="card-game overflow-x-auto">
-						<h2 class="text-2xl font-bold mb-4">{historyText}</h2>
-						<table class="w-full border-collapse">
-							<thead>
-								<tr class="border-b-2 border-white/20">
-									<th class="px-4 py-3 text-left font-semibold">{flagText}</th>
-									<th class="px-4 py-3 text-left font-semibold">{countryText}</th>
-									<th class="px-4 py-3 text-left font-semibold">{continentText}</th>
-									<th class="px-4 py-3 text-left font-semibold">{populationText}</th>
-									<th class="px-4 py-3 text-left font-semibold">{areaText}</th>
-								</tr>
-							</thead>
-							<tbody>
-								{#each guesses.slice().reverse() as guess (guess.country.cca2)}
-									<tr class="border-b border-white/10 hover:bg-white/5">
-										<td class="px-4 py-3">
-											<img 
-												src={guess.country.flagUrl} 
-												alt={guess.country.name}
-												class="w-12 h-8 object-cover rounded"
-											/>
-										</td>
-										<td class="px-4 py-3 font-semibold">{getCountryNameForGuess(guess)}</td>
-										<td class="px-4 py-3">
-											<span class="px-3 py-1 rounded border-2 {getContinentClass(guess)}">
-												{continentName(guess.continent, currentLocale)}
-											</span>
-										</td>
-										<td class="px-4 py-3">
-											<span class="px-3 py-1 rounded border-2 flex items-center gap-2 {getPopulationClass(guess)}">
-												<span>{getPopulationArrow(guess)}</span>
-												<span>{compactNumber(guess.country.population, currentLocale)}</span>
-											</span>
-										</td>
-										<td class="px-4 py-3">
-											<span class="px-3 py-1 rounded border-2 flex items-center gap-2 {getAreaClass(guess)}">
-												<span>{getAreaArrow(guess)}</span>
-												<span>{compactNumber(guess.country.area, currentLocale)} km²</span>
-											</span>
-										</td>
-									</tr>
-								{/each}
-							</tbody>
-						</table>
+					<div class="card-game max-w-2xl mx-auto !p-4 md:!p-6">
+						<h2 class="text-xl font-bold mb-3">{historyText}</h2>
+						<ul class="space-y-3 list-none p-0 m-0" data-testid="guesses">
+							{#each guesses.slice().reverse() as guess (guess.country.cca2)}
+								<li class="rounded-xl bg-white/5 p-3">
+									<p class="flex items-center gap-3 font-semibold text-sandy-light mb-2">
+										<img src={guess.country.flagUrl} alt="" class="w-9 h-6 object-cover rounded" />
+										{nameOf(guess, allCountries)}
+									</p>
+									<div class="grid grid-cols-3 gap-2 text-center text-sm">
+										<span class="rounded-lg border-2 px-1 py-2 {getContinentClass(guess)}">
+											<small class="block opacity-80">{continentText}</small>
+											<strong>{guess.continentCorrect ? '✓ ' : ''}{continentName(guess.continent, currentLocale)}</strong>
+										</span>
+										<span class="rounded-lg border-2 px-1 py-2 {getPopulationClass(guess)}">
+											<small class="block opacity-80">{populationText}</small>
+											<strong>{getPopulationArrow(guess)} {compactNumber(guess.country.population, currentLocale)}</strong>
+										</span>
+										<span class="rounded-lg border-2 px-1 py-2 {getAreaClass(guess)}">
+											<small class="block opacity-80">{areaText}</small>
+											<strong>{getAreaArrow(guess)} {compactNumber(guess.country.area, currentLocale)} km²</strong>
+										</span>
+									</div>
+								</li>
+							{/each}
+						</ul>
 					</div>
 				{/if}
 			</div>
@@ -354,27 +340,6 @@
 </div>
 
 <style>
-	/* Light mode: table headers and borders */
-	:global(:root.light) .card-game table thead tr {
-		border-bottom-color: rgba(15, 23, 42, 0.2) !important;
-	}
-
-	:global(:root.light) .card-game table thead th {
-		color: #0F172A !important;
-	}
-
-	:global(:root.light) .card-game table tbody tr {
-		border-bottom-color: rgba(15, 23, 42, 0.1) !important;
-	}
-
-	:global(:root.light) .card-game table tbody tr:hover {
-		background-color: rgba(15, 23, 42, 0.05) !important;
-	}
-
-	:global(:root.light) .card-game table tbody td {
-		color: #0F172A !important;
-	}
-
 	/* Light mode: continent badges */
 	:global(:root.light) .card-game .bg-success\/30 {
 		background-color: rgba(16, 185, 129, 0.15) !important;

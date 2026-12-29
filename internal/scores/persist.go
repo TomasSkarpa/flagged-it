@@ -17,6 +17,7 @@ const (
 	backupPrefix = "leaderboard-"
 	keepBackups  = 14
 	saveEvery    = 5 * time.Second
+	backupEvery  = time.Hour // one file a day, refreshed this often
 )
 
 var errDamaged = errors.New("damaged file")
@@ -157,7 +158,7 @@ func (s *Store) write(b []byte, now time.Time) error {
 		return err
 	}
 	day := filepath.Join(s.dir, backupPrefix+now.UTC().Format(dayFormat)+".json")
-	if _, err := os.Stat(day); os.IsNotExist(err) {
+	if st, err := os.Stat(day); err != nil || now.Sub(st.ModTime()) > backupEvery {
 		if err := writeAtomic(day, b); err != nil {
 			log.Printf("scores: daily backup failed: %v", err)
 		}

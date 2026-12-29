@@ -97,7 +97,8 @@
 	}
 
 	// Filter neighbors for medium mode
-	function filterNeighbors(worldFeatures: any[], targetFeature: any): any[] {
+	function filterNeighbors(worldFeatures: any[], targetFeature: any, fullTarget: any): any[] {
+		const own = geoBounds(fullTarget).flat();
 		const targetCentroid = getFeatureCentroid(targetFeature);
 		const targetBounds = geoBounds(targetFeature);
 		
@@ -109,10 +110,11 @@
 		];
 
 		return worldFeatures.filter(f => {
-			// Skip the target country itself
-			if (f.id === targetFeature.id) return false;
-			
 			const featureBounds = geoBounds(f);
+			// Skip the target country itself. It comes without a name or code (that
+			// would be the answer), so compare the outlines.
+			if (featureBounds.flat().every((n, i) => Math.abs(n - own[i]) < 1)) return false;
+
 			const featureCentroid = getFeatureCentroid(f);
 			
 			// Check if feature overlaps with expanded bounds
@@ -179,7 +181,7 @@
 				.filter(p => p !== '');
 		} else if (mode === 'medium' && worldGeoJson) {
 			// Medium mode: render only neighbors
-			const neighbors = filterNeighbors(worldGeoJson.features, filteredTargetFeature);
+			const neighbors = filterNeighbors(worldGeoJson.features, filteredTargetFeature, targetFeature);
 			worldPathData = neighbors
 				.map(f => {
 					const pathStr = path(f as any);

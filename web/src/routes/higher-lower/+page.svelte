@@ -7,6 +7,9 @@
 		type HigherLowerComparison
 	} from '$lib/api/higherLowerGame';
 	import { GameSetupScreen } from '$lib/components/game';
+	import { browser } from '$app/environment';
+	import { fetchCountriesListForLocale } from '$lib/utils/countriesLoader';
+	import { getCountryNameForLocale } from '$lib/utils/countryNames';
 	import GamePoints from '$lib/components/score/GamePoints.svelte';
 	import { compactNumber } from '$lib/utils/games';
 	import { t } from '$lib/translations';
@@ -47,22 +50,20 @@
 	$: unitText = comparison?.category === 'area' ? 'km²' : t('game.higher_lower.people', undefined, currentLocale);
 	$: scoreLabelText = t('game.higher_lower.score', [score], currentLocale);
 
-	// Re-fetch current comparison when locale changes (to update country names)
-	let previousLocale: string = currentLocale;
-	$: if (gameStarted && sessionId && comparison && currentLocale !== previousLocale && !isLoading && !gameOver && !isAnimating) {
-		previousLocale = currentLocale;
-		// Re-start the game with the same category to get translated country names
-		// Note: This will reset the score, but it's the only way to get translated names
-		// Alternatively, we could submit a dummy answer to get nextComparison, but that's not ideal
-		// For now, we'll just restart the game with the same category
-		startHigherLowerGame(selectedCategory).then(result => {
-			sessionId = result.sessionId;
-			comparison = result.comparison;
-			score = result.score; // Reset score as we're restarting
-		}).catch(err => {
-			console.error('Failed to reload comparison with new locale:', err);
-		});
+	// Country names in the current language. The game goes on when it changes.
+	let names: Record<string, string> = {};
+	$: if (browser) loadNames(currentLocale);
+	function loadNames(loc: string) {
+		fetchCountriesListForLocale(loc)
+			.then((list) => {
+				if (loc === currentLocale) names = Object.fromEntries(list.map((c) => [c.cca2, getCountryNameForLocale(c)]));
+			})
+			.catch(() => {
+				// The names from the server stay.
+			});
 	}
+	$: leftName = comparison ? (names[comparison.left.cca2 ?? ''] ?? comparison.left.name) : '';
+	$: rightName = comparison ? (names[comparison.right.cca2 ?? ''] ?? comparison.right.name) : '';
 
 	$: categories = [
 		{ value: 'population' as HigherLowerCategory, label: t('game.higher_lower.category.population', undefined, currentLocale), icon: '👥', description: t('game.higher_lower.category.population.desc', undefined, currentLocale) },
@@ -120,7 +121,7 @@
 		isAnimating = true;
 		
 		try {
-			const result = await submitHigherLowerAnswer(sessionId, answer);
+			const result = await submitHigherLowerAnswer(sessionId, answer, comparison?.right.cca2);
 			revealedRightValue = result.rightValue;
 			showRightValue = true;
 			isCorrect = result.correct;
@@ -262,14 +263,14 @@
 					{#if comparison.left.cca2}
 						<img 
 							src={comparison.left.imageUrl} 
-							alt="{comparison.left.name} flag" 
+							alt="{leftName} flag" 
 							class="panel-image"
 						/>
 					{:else}
 						<span class="panel-emoji">{comparison.left.imageUrl}</span>
 					{/if}
 					
-					<h2 class="panel-title">{comparison.left.name}</h2>
+					<h2 class="panel-title">{leftName}</h2>
 					<p class="panel-subtitle">{hasText}</p>
 					<p class="panel-value">{compactNumber(comparison.left.value, currentLocale)}</p>
 					<p class="panel-label">{unitText}</p>
@@ -290,14 +291,14 @@
 					{#if comparison.right.cca2}
 						<img 
 							src={comparison.right.imageUrl} 
-							alt="{comparison.right.name} flag" 
+							alt="{rightName} flag" 
 							class="panel-image"
 						/>
 					{:else}
 						<span class="panel-emoji">{comparison.right.imageUrl}</span>
 					{/if}
 					
-					<h2 class="panel-title">{comparison.right.name}</h2>
+					<h2 class="panel-title">{rightName}</h2>
 					<p class="panel-subtitle">{hasText}</p>
 					
 					{#if showRightValue}
@@ -324,7 +325,7 @@
 								<span class="arrow">▼</span>
 							</button>
 						</div>
-						<p class="compare-text">{thanText} {comparison.left.name}</p>
+						<p class="compare-text">{thanText} {leftName}</p>
 					{/if}
 				</div>
 			</div>

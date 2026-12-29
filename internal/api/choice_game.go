@@ -95,6 +95,15 @@ func revealCountry(q *choiceQuestion, locale string) map[string]any {
 
 func hasCapital(c models.Country) bool { return len(c.Capital) > 0 && c.Capital[0] != "" }
 
+// capitalAliases are everyday names of capitals, by the name in our data.
+var capitalAliases = map[string][]string{
+	"Guatemala City":   {"Guatemala"},
+	"Kuwait City":      {"Kuwait", "Kuvajt"},
+	"Mexico City":      {"Mexico", "Ciudad de México"},
+	"Panama City":      {"Panama"},
+	"Washington, D.C.": {"Washington", "Washington DC", "Washington D.C."},
+}
+
 // isCapital reports whether answer is a capital of c, in English or in locale.
 func isCapital(c models.Country, answer, locale string) bool {
 	guess := utils.NormalizeAnswerForCompare(answer)
@@ -103,8 +112,26 @@ func isCapital(c models.Country, answer, locale string) bool {
 			guess == utils.NormalizeAnswerForCompare(models.CapitalName(name, locale)) {
 			return true
 		}
+		for _, alias := range capitalAliases[name] {
+			if guess == utils.NormalizeAnswerForCompare(alias) {
+				return true
+			}
+		}
 	}
 	return false
+}
+
+// anonymousShape removes the country's name and code from the outline.
+func anonymousShape(cca3 string) *models.GeoJSON {
+	geo, err := data.LoadGeoData(cca3)
+	if err != nil {
+		return nil
+	}
+	out := &models.GeoJSON{Type: geo.Type}
+	for _, f := range geo.Features {
+		out.Features = append(out.Features, models.Feature{Type: f.Type, Geometry: f.Geometry})
+	}
+	return out
 }
 
 var flagGame = &choiceGame{
@@ -128,9 +155,8 @@ var shapeGame = &choiceGame{
 	sessions: map[string]*ChoiceSession{},
 	pool:     countriesWithGeo,
 	question: func(q *choiceQuestion, locale string) map[string]any {
-		geo, _ := data.LoadGeoData(q.Country.CCA3)
 		return map[string]any{
-			"geoJson": geo,
+			"geoJson": anonymousShape(q.Country.CCA3),
 			"options": getTranslatedCountries(q.Options, locale),
 		}
 	},

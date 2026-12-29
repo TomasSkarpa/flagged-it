@@ -1,6 +1,8 @@
 package api
 
 import (
+	"bytes"
+	"io"
 	"log"
 	"net/http"
 	"sync"
@@ -27,14 +29,38 @@ var (
 	flagColorGameLock   sync.Mutex
 )
 
-// serialize runs h while holding mu.
+const maxBody = 64 << 10
+
+// serialize runs h while holding mu. The body is read before and the reply is
+// sent after, so one slow connection can't hold up everybody else's game.
 func serialize(mu *sync.Mutex, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		defer mu.Unlock()
-		h(w, r)
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+		if err != nil {
+			http.Error(w, "Invalid request", http.StatusBadRequest)
+			return
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		reply := &bufferedReply{header: w.Header(), status: http.StatusOK}
+		func() {
+			mu.Lock()
+			defer mu.Unlock()
+			h(reply, r)
+		}()
+		w.WriteHeader(reply.status)
+		_, _ = w.Write(reply.body.Bytes())
 	}
 }
+
+type bufferedReply struct {
+	header http.Header
+	status int
+	body   bytes.Buffer
+}
+
+func (b *bufferedReply) Header() http.Header         { return b.header }
+func (b *bufferedReply) WriteHeader(status int)      { b.status = status }
+func (b *bufferedReply) Write(p []byte) (int, error) { return b.body.Write(p) }
 
 // expireOld deletes entries created before cutoff and returns how many it removed.
 func expireOld[T any](m map[string]T, createdAt func(T) time.Time, cutoff time.Time) int {

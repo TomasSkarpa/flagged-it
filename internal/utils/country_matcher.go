@@ -11,6 +11,7 @@ import (
 //
 // Matching uses, in order: common name, official name, translations[locale] (if locale is non-empty),
 // translations["en"] when locale is non-empty and not "en" (bilingual fallback), then CCA2 and CCA3.
+// Everyday names (countryAliases) come last.
 // If locale is empty, translation map entries are not used (only common/official/codes from raw data).
 func FindCountryByGuess(guess string, locale string, countries []models.Country) *models.Country {
 	normGuess := NormalizeAnswerForCompare(guess)
@@ -21,6 +22,13 @@ func FindCountryByGuess(guess string, locale string, countries []models.Country)
 		c := &countries[i]
 		if countryMatchesNormalizedGuess(normGuess, c, locale) {
 			return c
+		}
+	}
+	if code := countryAliases[normGuess]; code != "" {
+		for i := range countries {
+			if countries[i].CCA2 == code {
+				return &countries[i]
+			}
 		}
 	}
 	return nil
@@ -62,7 +70,7 @@ func MatchesCountry(guess string, country models.Country, locale string) bool {
 	if normGuess == "" {
 		return false
 	}
-	return countryMatchesNormalizedGuess(normGuess, &country, locale)
+	return countryMatchesNormalizedGuess(normGuess, &country, locale) || countryAliases[normGuess] == country.CCA2
 }
 
 func MatchesCountryByName(guess string, countryName string) bool {

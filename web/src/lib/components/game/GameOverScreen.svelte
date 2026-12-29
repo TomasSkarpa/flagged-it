@@ -13,7 +13,7 @@
 	/** Points-style games: denominator for percentage (e.g. totalRounds × max points per round). */
 	export let scoreDenominator: number | null = null;
 	export let title: string = '';
-	export let emoji: string = '🎉';
+	export let emoji: string = '';
 	export let playAgainText: string = '';
 	export let showHomeButton: boolean = false;
 	export let excellentThreshold: number = 0.8;
@@ -65,7 +65,7 @@
 
 <div class="text-center">
 	<div class="card-game max-w-2xl mx-auto">
-		<div class="text-6xl mb-6">{emoji}</div>
+		<div class="text-6xl mb-6">{emoji || (percentage >= goodThreshold ? '🎉' : '👍')}</div>
 		<h2 class="text-4xl font-bold text-sandy-light mb-4">{finalTitle}</h2>
 		{#if !summary}
 			<div class="mb-8">

@@ -154,6 +154,12 @@
 
 	:root.light .card-game,
 	:root.light .card-country,
+	/* Links must be readable on white. */
+	:root.light a.text-accent,
+	:root.light button.text-accent {
+		color: #0E7490;
+	}
+
 	:root.light .card-stats,
 	:root.light .card-variant-subtle {
 		border-color: rgba(0, 0, 0, 0.08);
@@ -675,6 +681,15 @@
 		border-color: rgba(255, 255, 255, 0.1);
 	}
 	
+	/* Result of a round over the game card. Nearly solid, so the text on it is easy to read. */
+	.overlay-right {
+		background-color: rgba(6, 95, 70, 0.96);
+	}
+
+	.overlay-wrong {
+		background-color: rgba(153, 27, 27, 0.96);
+	}
+
 	/* Card variant for different contexts */
 	.card-variant-subtle {
 		@apply rounded-lg shadow-sm backdrop-blur-sm border p-4;

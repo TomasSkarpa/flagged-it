@@ -67,59 +67,18 @@ export async function startHigherLowerGame(
 
 export async function submitHigherLowerAnswer(
 	sessionId: string,
-	answer: 'higher' | 'lower'
+	answer: 'higher' | 'lower',
+	/** The country being judged, so a repeated request isn't taken for the next one. */
+	right?: string
 ): Promise<HigherLowerAnswerResponse> {
 	const currentLocale = getCurrentLocale();
 	const response = await fetch(getApiUrl(API_ENDPOINTS.HIGHER_LOWER_ANSWER), {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ sessionId, answer, locale: currentLocale }),
+		body: JSON.stringify({ sessionId, answer, right, locale: currentLocale }),
 	});
 	if (!response.ok) {
 		throw new Error('Failed to submit answer');
 	}
 	return response.json();
-}
-
-export function formatValue(value: number, category: HigherLowerCategory): string {
-	if (category === 'population') {
-		if (value >= 1_000_000_000) {
-			return (value / 1_000_000_000).toFixed(2) + 'B';
-		} else if (value >= 1_000_000) {
-			return (value / 1_000_000).toFixed(2) + 'M';
-		} else if (value >= 1_000) {
-			return (value / 1_000).toFixed(1) + 'K';
-		}
-		return value.toLocaleString();
-	} else if (category === 'area') {
-		if (value >= 1_000_000) {
-			return (value / 1_000_000).toFixed(2) + 'M';
-		} else if (value >= 1_000) {
-			return (value / 1_000).toFixed(1) + 'K';
-		}
-		return value.toLocaleString();
-	}
-	return value.toString();
-}
-
-export function getCategoryLabel(category: HigherLowerCategory): string {
-	switch (category) {
-		case 'population':
-			return 'Population';
-		case 'area':
-			return 'Area (km²)';
-		default:
-			return 'Value';
-	}
-}
-
-export function getCategoryDescription(category: HigherLowerCategory): string {
-	switch (category) {
-		case 'population':
-			return 'Which country has more people?';
-		case 'area':
-			return 'Which country is larger?';
-		default:
-			return 'Which is higher?';
-	}
 }

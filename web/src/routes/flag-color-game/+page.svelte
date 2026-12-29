@@ -21,7 +21,7 @@
 	import { t } from '$lib/translations';
 	import { locale } from '$lib/stores/locale';
 	import { calculateCurrentRound } from '$lib/utils/gameUtils';
-	import { hsvToRgb, hexToRgb, rgbToHsv, formatHsbLabel } from '$lib/utils/colorHsv';
+	import { hsvToRgb } from '$lib/utils/colorHsv';
 	import { flagColorTierFromRawDeltaE, pointsToTenDisplay } from '$lib/utils/flagColorScore';
 	import { recordFlagColorRound } from '$lib/utils/flagColorStats';
 
@@ -52,11 +52,8 @@
 	let advanceTimer: ReturnType<typeof setTimeout> | null = null;
 
 	let resultScoreTen = '0.00';
-	let resultGuessHsb = '';
-	let resultCorrectHsb = '';
 	let resultGuessHex = '';
 	let resultCorrectHex = '';
-	let resultDeltaE = 0;
 	let resultTierMessage = '';
 
 	$: currentLocale = $locale;
@@ -137,7 +134,7 @@
 			satPct = 85;
 			valPct = 75;
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to start';
+			error = t('common.try_again', undefined, currentLocale);
 		} finally {
 			isLoading = false;
 		}
@@ -153,7 +150,7 @@
 			maxPointsPerRound = question.maxPointsRound ?? maxPointsPerRound;
 			return question;
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to load question';
+			error = t('common.try_again', undefined, currentLocale);
 			return null;
 		} finally {
 			isLoading = false;
@@ -190,13 +187,8 @@
 			total = r.total;
 			resultScoreTen = pointsToTenDisplay(r.pointsEarned, r.maxPointsPerRound);
 			resultTierMessage = flagColorTierFromRawDeltaE(r.deltaE, currentLocale);
-			resultGuessHsb = formatHsbLabel(hue, sat, val);
 			resultGuessHex = r.guessHex;
 			resultCorrectHex = r.correctHex;
-			resultDeltaE = r.deltaE;
-			const cr = hexToRgb(r.correctHex);
-			const chsv = rgbToHsv(cr.r, cr.g, cr.b);
-			resultCorrectHsb = formatHsbLabel(chsv.h, chsv.s, chsv.v);
 
 			if (browser) {
 				recordFlagColorRound({
@@ -215,7 +207,7 @@
 				void handleRoundContinue();
 			}, 4200);
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to submit';
+			error = t('common.try_again', undefined, currentLocale);
 		} finally {
 			isLoading = false;
 		}
@@ -275,6 +267,7 @@
 			</GameSetupScreen>
 		{:else if gameFinished}
 			<GameOverScreen
+				finished={sessionId ? { game: 'flag-color', sessionId } : null}
 				{score}
 				{totalRounds}
 				scoreDenominator={totalRounds * maxPointsPerRound}
@@ -285,12 +278,12 @@
 			<GameHeader
 				{score}
 				{total}
-				currentRound={calculateCurrentRound(total, totalRounds)}
+				currentRound={calculateCurrentRound(phase === 'roundResult' ? total - 1 : total, totalRounds)}
 				{totalRounds}
 				scoreDenominator={scoreDenominator > 0 ? scoreDenominator : maxPointsPerRound}
 			/>
 
-			<div class="card-game overflow-hidden pt-4 lg:pt-8">
+			<div class="card-game overflow-clip pt-4 lg:pt-8">
 				<h2
 					class="flag-color-headline mt-4 text-lg sm:text-xl md:text-2xl font-bold text-center mb-5 px-3 md:px-6 leading-snug max-w-3xl mx-auto"
 				>
@@ -328,7 +321,7 @@
 							/>
 							<button
 								type="button"
-								class="btn-primary w-full max-w-xs px-8 py-3.5 font-semibold rounded-2xl disabled:opacity-50 shadow-lg"
+								class="btn-primary w-full max-w-xs px-8 py-3.5 font-semibold rounded-2xl disabled:opacity-50 shadow-lg sticky bottom-4 z-10 mx-auto lg:static"
 								disabled={isLoading}
 								on:click={handleSubmit}
 							>
@@ -349,13 +342,10 @@
 								previewB={rgbPreview.b}
 							/>
 						</div>
-						<div class="flex-1 w-full min-w-0">
+						<div class="flex-1 w-full min-w-0 order-first md:order-none">
 							<FlagColorRoundResult
 								scoreTen={resultScoreTen}
-								deltaE={resultDeltaE}
 								tierMessage={resultTierMessage}
-								guessHsb={resultGuessHsb}
-								correctHsb={resultCorrectHsb}
 								guessHex={resultGuessHex}
 								correctHex={resultCorrectHex}
 								{labelYourSelection}

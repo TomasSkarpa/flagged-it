@@ -6,191 +6,207 @@ import (
 	"unicode"
 
 	"flagged-it/internal/data/models"
+
+	"golang.org/x/text/unicode/norm"
 )
 
-// State represents the current state of the hangman game
-type State struct {
-	CurrentWord     string   // The word to guess (country name)
-	GuessedWord     []string // Current state of guessed word (e.g., ["_", "_", "U", "_"])
-	GuessedLetters  map[rune]bool
-	WrongGuesses    int
-	MaxWrongGuesses int
-	Score           int
-	Total           int
-	IsComplete      bool
-	IsWon           bool
-}
+const (
+	MaxWrongGuesses = 6
+	// maxGivenAway is the share of letters we may reveal up front because the
+	// player's keyboard can't type them. Above it the English name is used.
+	maxGivenAway = 0.4
 
-// Logic handles the game logic for hangman
+	englishKeys = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+)
+
+// Logic is one game of hangman: a few rounds, one country name each.
 type Logic struct {
-	countries  []models.Country
-	state      *State
-	roundCount int
+	countries []models.Country
+	locale    string
+	keys      map[rune]bool // letters the player can type, folded
+	rounds    int
+
+	word     []rune
+	shown    []bool
+	guessed  map[rune]bool // folded
+	used     map[string]bool
+	Wrong    int
+	Score    int
+	Total    int
+	roundEnd bool
+	// English is true when the word fell back to its English name because the
+	// player's keyboard can't type the local one.
+	English bool
 }
 
-// NewLogic creates a new hangman game logic instance
-func NewLogic(countries []models.Country, maxRounds int) *Logic {
-	return &Logic{
-		countries: countries,
-		state: &State{
-			GuessedLetters:  make(map[rune]bool),
-			MaxWrongGuesses: 6,
-		},
-		roundCount: maxRounds,
+// NewLogic creates a game. keys are the letters on the player's keyboard.
+func NewLogic(countries []models.Country, locale, keys string, rounds int) *Logic {
+	l := &Logic{countries: countries, locale: locale, rounds: rounds, keys: map[rune]bool{}, used: map[string]bool{}, roundEnd: true}
+	for _, r := range keys {
+		if isLetter(r) {
+			l.keys[fold(r)] = true
+		}
 	}
+	return l
 }
 
-// GetState returns the current game state (without revealing answer until game ends)
-func (l *Logic) GetState() *State {
-	return l.state
+func isLetter(r rune) bool { return unicode.IsLetter(r) || unicode.IsMark(r) }
+
+// fold makes C match Č, E match É and so on. Only alphabets where the mark is
+// an accent are folded; in Thai or Arabic marks are letters of their own.
+func fold(r rune) rune {
+	switch r {
+	case 'ı', 'İ':
+		return 'I'
+	}
+	r = unicode.ToUpper(r)
+	if !unicode.In(r, unicode.Latin, unicode.Greek, unicode.Cyrillic) {
+		return r
+	}
+	switch r {
+	case 'Ł':
+		return 'L'
+	case 'Đ':
+		return 'D'
+	case 'Ø':
+		return 'O'
+	case 'Й', 'Ї': // their own letters, not accented И and І
+		return r
+	}
+	for _, base := range norm.NFD.String(string(r)) {
+		return base
+	}
+	return r
 }
 
-// NewRound starts a new round with a random country name
-func (l *Logic) NewRound() error {
-	if l.state.Total >= l.roundCount {
-		l.state.IsComplete = true
-		return ErrGameComplete
+// Finished reports whether all rounds were played.
+func (l *Logic) Finished() bool { return l.Total >= l.rounds }
+
+// RoundOver reports whether the current word was guessed or lost.
+func (l *Logic) RoundOver() bool { return l.roundEnd }
+
+// NewRound picks the next word. It does nothing while a word is still in play.
+func (l *Logic) NewRound() {
+	if !l.roundEnd || l.Finished() || len(l.countries) == 0 {
+		return
 	}
-
-	if len(l.countries) == 0 {
-		return ErrNoCountriesAvailable
+	order := rand.Perm(len(l.countries))
+	pick := l.countries[order[0]]
+	for _, i := range order {
+		if !l.used[l.countries[i].CCA2] {
+			pick = l.countries[i]
+			break
+		}
 	}
+	l.used[pick.CCA2] = true
+	l.English = !l.setWord(pick.GetTranslatedName(l.locale), l.keys)
+	if l.English {
+		english := map[rune]bool{}
+		for _, r := range englishKeys {
+			english[r] = true
+		}
+		l.setWord(pick.Name.Common, english)
+	}
+	l.guessed = map[rune]bool{}
+	l.Wrong = 0
+	l.roundEnd = false
+}
 
-	// Server selects random country
-	country := l.countries[rand.Intn(len(l.countries))]
-	l.state.CurrentWord = strings.ToUpper(country.Name.Common)
+// setWord prepares a name. Spaces, hyphens and letters missing on the keyboard
+// are shown from the start. It returns false if too much would be given away.
+func (l *Logic) setWord(name string, keys map[rune]bool) bool {
+	l.word = []rune(strings.ToUpper(norm.NFC.String(name)))
+	l.shown = make([]bool, len(l.word))
+	letters, given := 0, 0
+	for i, r := range l.word {
+		if !isLetter(r) {
+			l.shown[i] = true
+			continue
+		}
+		letters++
+		if !keys[fold(r)] {
+			l.shown[i] = true
+			given++
+		}
+	}
+	return letters > given && float64(given) <= maxGivenAway*float64(letters)
+}
 
-	// Initialize guessed word with underscores
-	l.state.GuessedWord = make([]string, len(l.state.CurrentWord))
-	for i := range l.state.GuessedWord {
-		if l.state.CurrentWord[i] == ' ' {
-			l.state.GuessedWord[i] = " "
+// Guess is what one letter did.
+type Guess struct {
+	Repeated bool
+	Hit      bool
+	Won      bool
+	Lost     bool
+}
+
+// MakeGuess plays one letter.
+func (l *Logic) MakeGuess(letter rune) Guess {
+	if l.roundEnd || !isLetter(letter) {
+		return Guess{Repeated: true}
+	}
+	f := fold(letter)
+	if l.guessed[f] {
+		return Guess{Repeated: true}
+	}
+	l.guessed[f] = true
+	g := Guess{}
+	for i, r := range l.word {
+		if !l.shown[i] && fold(r) == f {
+			l.shown[i] = true
+			g.Hit = true
+		}
+	}
+	if !g.Hit {
+		l.Wrong++
+		g.Lost = l.Wrong >= MaxWrongGuesses
+	} else {
+		g.Won = true
+		for _, s := range l.shown {
+			g.Won = g.Won && s
+		}
+	}
+	if g.Won {
+		l.Score++
+	}
+	if g.Won || g.Lost {
+		l.Total++
+		l.roundEnd = true
+	}
+	return g
+}
+
+// Mask is the word as the player sees it, one string per character, "_" for
+// letters still hidden.
+func (l *Logic) Mask() []string {
+	m := make([]string, len(l.word))
+	for i, r := range l.word {
+		if l.shown[i] {
+			m[i] = string(r)
 		} else {
-			l.state.GuessedWord[i] = "_"
+			m[i] = "_"
 		}
 	}
-
-	l.state.GuessedLetters = make(map[rune]bool)
-	l.state.WrongGuesses = 0
-	l.state.IsWon = false
-
-	return nil
+	return m
 }
 
-// MakeGuess processes a letter guess (server-side validation)
-func (l *Logic) MakeGuess(letter rune) (*GuessResult, error) {
-	if l.state.IsComplete || l.state.CurrentWord == "" {
-		return nil, ErrGameComplete
+// Word returns the full word, or "" while the player is still guessing it.
+func (l *Logic) Word() string {
+	if !l.roundEnd {
+		return ""
 	}
+	return string(l.word)
+}
 
-	letter = unicode.ToUpper(letter)
-
-	// Server validates: check if already guessed
-	if l.state.GuessedLetters[letter] {
-		return &GuessResult{
-			IsValidGuess: false,
-			Error:        "Letter already guessed",
-		}, nil
-	}
-
-	// Server validates: check if letter is in word
-	l.state.GuessedLetters[letter] = true
-	isInWord := strings.ContainsRune(l.state.CurrentWord, letter)
-
-	if isInWord {
-		// Reveal all instances of the letter
-		for i, r := range l.state.CurrentWord {
-			if r == letter {
-				l.state.GuessedWord[i] = string(letter)
-			}
-		}
-
-		// Check if word is complete (server-side check)
-		isWon := !strings.Contains(strings.Join(l.state.GuessedWord, ""), "_")
-
-		result := &GuessResult{
-			IsValidGuess: true,
-			IsInWord:     true,
-			GuessedWord:  l.state.GuessedWord,
-			WrongGuesses: l.state.WrongGuesses,
-			IsWon:        isWon,
-		}
-
-		if isWon {
-			l.state.IsWon = true
-			l.state.Total++
-			l.state.Score++
-			result.Score = l.state.Score
-			result.Total = l.state.Total
-			result.IsComplete = l.state.Total >= l.roundCount
-			if result.IsComplete {
-				l.state.IsComplete = true
-			}
-			result.RevealedWord = l.state.CurrentWord
-		}
-
-		return result, nil
-	}
-
-	// Wrong guess
-	l.state.WrongGuesses++
-	isGameOver := l.state.WrongGuesses >= l.state.MaxWrongGuesses
-
-	result := &GuessResult{
-		IsValidGuess: true,
-		IsInWord:     false,
-		GuessedWord:  l.state.GuessedWord,
-		WrongGuesses: l.state.WrongGuesses,
-		IsGameOver:   isGameOver,
-	}
-
-	if isGameOver {
-		l.state.Total++
-		result.Total = l.state.Total
-		result.IsComplete = l.state.Total >= l.roundCount
-		result.RevealedWord = l.state.CurrentWord // Reveal on loss
-		if result.IsComplete {
-			l.state.IsComplete = true
+// Letters and Words describe the length of the word.
+func (l *Logic) Letters() int {
+	n := 0
+	for _, r := range l.word {
+		if unicode.IsLetter(r) {
+			n++
 		}
 	}
-
-	return result, nil
+	return n
 }
 
-// Reset resets the game state
-func (l *Logic) Reset() {
-	l.state.Score = 0
-	l.state.Total = 0
-	l.state.GuessedLetters = make(map[rune]bool)
-	l.state.IsComplete = false
-	l.state.IsWon = false
-}
-
-// GuessResult represents the result of a guess (server response)
-type GuessResult struct {
-	IsValidGuess bool
-	IsInWord     bool
-	Error        string
-	GuessedWord  []string
-	WrongGuesses int
-	IsWon        bool
-	IsGameOver   bool
-	Score        int
-	Total        int
-	IsComplete   bool
-	RevealedWord string // Only revealed when game ends (win or lose)
-}
-
-// Errors
-var (
-	ErrNoCountriesAvailable = &GameError{Message: "no countries available"}
-	ErrGameComplete         = &GameError{Message: "game is complete"}
-)
-
-type GameError struct {
-	Message string
-}
-
-func (e *GameError) Error() string {
-	return e.Message
-}
+func (l *Logic) Words() int { return len(strings.Fields(string(l.word))) }

@@ -31,6 +31,8 @@ export interface FactsGameSession {
 
 export interface GuessResponse {
 	isValidGuess?: boolean;
+	/** This country was already guessed in this round. */
+	repeated?: boolean;
 	isCorrect: boolean;
 	error?: string;
 	triesLeft: number;

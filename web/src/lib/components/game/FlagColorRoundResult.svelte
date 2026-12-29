@@ -2,10 +2,7 @@
 	import { createEventDispatcher } from 'svelte';
 
 	export let scoreTen = '0.00';
-	export let deltaE = 0;
 	export let tierMessage = '';
-	export let guessHsb = '';
-	export let correctHsb = '';
 	export let guessHex = '';
 	export let correctHex = '';
 	export let labelYourSelection = 'Your selection';
@@ -24,13 +21,11 @@
 	>
 		<div class="result-readout-panel w-full sm:w-auto sm:max-w-[min(100%,260px)]">
 			<p class="result-readout-label">{labelYourSelection}</p>
-			<p class="result-readout-mono">{guessHsb}</p>
 			<p class="result-readout-hex">{guessHex}</p>
 		</div>
 		<div class="result-readout-panel w-full sm:w-auto text-left sm:text-right sm:min-w-[9rem]">
 			<p class="result-readout-score">{scoreTen}</p>
 			<p class="result-readout-tier">{tierMessage}</p>
-			<p class="result-readout-delta">ΔE {deltaE.toFixed(1)}</p>
 		</div>
 	</section>
 
@@ -38,7 +33,6 @@
 	<section class="relative pt-8 pb-14 px-5 sm:px-7 min-h-[130px]" style="background-color: {correctHex};">
 		<div class="result-readout-panel inline-block max-w-full">
 			<p class="result-readout-label">{labelOriginal}</p>
-			<p class="result-readout-mono">{correctHsb}</p>
 			<p class="result-readout-hex">{correctHex}</p>
 		</div>
 	</section>
@@ -62,10 +56,6 @@
 		@apply text-[11px] font-bold uppercase tracking-[0.2em] mb-2 text-white/85;
 	}
 
-	.result-readout-mono {
-		@apply text-sm sm:text-base font-mono font-semibold text-white mb-2;
-	}
-
 	.result-readout-hex {
 		@apply text-[11px] font-mono text-white/75;
 	}
@@ -76,10 +66,6 @@
 
 	.result-readout-tier {
 		@apply text-xs sm:text-sm font-semibold mt-2 max-w-[12rem] sm:max-w-[10rem] sm:ml-auto leading-snug text-white/90;
-	}
-
-	.result-readout-delta {
-		@apply text-[10px] sm:text-xs font-mono mt-2 text-white/70;
 	}
 
 	/* Light mode: frosted light panels + slate text (dark overlays read muddy on saturated bands). */
@@ -104,7 +90,6 @@
 		color: #64748b;
 	}
 
-	:global(:root.light) .flag-color-round-result .result-readout-mono,
 	:global(:root.light) .flag-color-round-result .result-readout-score {
 		color: #0f172a;
 	}
@@ -114,10 +99,6 @@
 	}
 
 	:global(:root.light) .flag-color-round-result .result-readout-hex,
-	:global(:root.light) .flag-color-round-result .result-readout-delta {
-		color: #64748b;
-	}
-
 	:global(:root.light) .flag-color-round-result .flag-color-round-result-next {
 		background-color: rgba(255, 255, 255, 0.96);
 		border-color: rgba(15, 23, 42, 0.14);

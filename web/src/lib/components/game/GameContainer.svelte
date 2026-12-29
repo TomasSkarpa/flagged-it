@@ -38,10 +38,10 @@
 	{#if showFeedback}
 		<div
 			class="absolute inset-0 flex items-center justify-center rounded-card animate-fade-in z-20
-				{isCorrect ? 'bg-success/50' : 'bg-error/50'}"
+				{isCorrect ? 'overlay-right' : 'overlay-wrong'}"
 		>
 			<div class="text-center px-4">
-				<div class="text-6xl mb-4">{isCorrect ? '✓' : '✗'}</div>
+				<div class="text-6xl mb-4 text-white">{isCorrect ? '✓' : '✗'}</div>
 				<p class="text-2xl md:text-3xl font-bold text-white whitespace-pre-line">{displayMessage}</p>
 				{#if !isCorrect && correctAnswer && !customMessage}
 					<p class="text-xl text-white/90 mt-2">{correctAnswer}</p>

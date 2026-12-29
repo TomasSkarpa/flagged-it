@@ -16,6 +16,8 @@ export interface CapitalQuestion {
 }
 
 export interface CapitalAnswer {
+	/** Typed answers only: not a capital we know, try again. */
+	unknown?: boolean;
 	correct: boolean;
 	correctCapital: string;
 	correctCountry: string;
@@ -31,16 +33,14 @@ export interface CapitalGameSession {
 
 export async function startCapitalGame(
 	region: string = '',
-	opts?: { roundCount?: number }
+	opts?: { typed?: boolean }
 ): Promise<CapitalGameSession> {
 	const currentLocale = getCurrentLocale();
-	const body: { region: string; locale: string; roundCount?: number } = {
+	const body: { region: string; locale: string; typed?: boolean } = {
 		region,
 		locale: currentLocale,
 	};
-	if (opts?.roundCount != null && opts.roundCount > 0) {
-		body.roundCount = opts.roundCount;
-	}
+	if (opts?.typed) body.typed = true;
 	const response = await fetch(getApiUrl(API_ENDPOINTS.CAPITAL_START), {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/json' },

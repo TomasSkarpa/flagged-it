@@ -1,13 +1,14 @@
 package api
 
 import (
+	crand "crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"flagged-it/internal/data"
 	"flagged-it/internal/data/models"
 	"flagged-it/internal/games/facts"
 	"flagged-it/internal/games/guessing"
 	"flagged-it/internal/utils"
-	"fmt"
 	"log"
 	"math/rand"
 	"net/http"
@@ -16,45 +17,14 @@ import (
 	"time"
 )
 
-type FlagGameHandler struct{}
-
-type GameQuestion struct {
-	FlagURL    string           `json:"flagUrl"`
-	Options    []models.Country `json:"options"`
-	QuestionID string           `json:"questionId"`
-}
-
-type GameAnswer struct {
-	Correct     bool   `json:"correct"`
-	CorrectCCA2 string `json:"correctCca2"`
-	CorrectName string `json:"correctName"`
-}
-
-type GameSession struct {
-	CreatedAt              time.Time       `json:"-"` // used by the session sweeper
-	SessionID              string          `json:"sessionId"`
-	Score                  int             `json:"score"`
-	Total                  int             `json:"total"`
-	Region                 string          `json:"region"`
-	Locale                 string          `json:"-"` // User's locale for translations
-	UsedCountries          map[string]bool `json:"-"`
-	CurrentCorrectCCA2     string          `json:"-"`
-	CurrentCorrectName     string          `json:"-"`
-	CurrentQuestionID      string          `json:"-"` // Track current question ID to prevent regeneration
-	CurrentQuestionCountry string          `json:"-"` // Track current question's country CCA2
-}
-
 var (
-	sessions      = make(map[string]*GameSession)
-	sessionsMutex sync.RWMutex
-	countries     = []models.Country{}
-	factsData     = make(map[string]models.CountryFacts)
+	countries = []models.Country{}
+	factsData = make(map[string]models.CountryFacts)
 )
 
 func init() {
 	countries = data.LoadCountries()
 	factsData = data.LoadCountryFacts()
-	rand.Seed(time.Now().UnixNano())
 }
 
 // getTranslatedCountry creates a copy of the country with translated name in Common field
@@ -77,6 +47,12 @@ func getTranslatedCountry(country models.Country, locale string) models.Country 
 	// Clear the translations map to avoid confusion - the common field is already translated
 	// This ensures the frontend uses the translated common field
 	translated.Name.Translations = nil
+	if len(country.Capital) > 0 {
+		translated.Capital = make([]string, len(country.Capital))
+		for i, c := range country.Capital {
+			translated.Capital[i] = models.CapitalName(c, locale)
+		}
+	}
 	return translated
 }
 
@@ -89,369 +65,17 @@ func getTranslatedCountries(countries []models.Country, locale string) []models.
 	return result
 }
 
-func (h *FlagGameHandler) StartGame(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	var req struct {
-		Region     string `json:"region"`
-		Locale     string `json:"locale"`
-		RoundCount int    `json:"roundCount"`
-	}
-
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request", http.StatusBadRequest)
-		return
-	}
-
-	// Default to English if locale not provided
-	locale := req.Locale
-	if locale == "" {
-		locale = "en"
-	}
-
-	// Filter countries by region if specified
-	filteredCountries := countries
-	if req.Region != "" && req.Region != "World" {
-		filteredCountries = []models.Country{}
-		for _, country := range countries {
-			if country.Region == req.Region {
-				filteredCountries = append(filteredCountries, country)
-			}
-		}
-	}
-
-	if len(filteredCountries) == 0 {
-		http.Error(w, "No countries available", http.StatusBadRequest)
-		return
-	}
-
-	// Create session
-	sessionID := generateSessionID()
-	session := &GameSession{
-		CreatedAt:     time.Now(),
-		SessionID:     sessionID,
-		Score:         0,
-		Total:         0,
-		Region:        req.Region,
-		Locale:        locale,
-		UsedCountries: make(map[string]bool),
-	}
-	sessionsMutex.Lock()
-	sessions[sessionID] = session
-	sessionsMutex.Unlock()
-
-	// Generate first question
-	question := generateQuestion(filteredCountries, session, locale)
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{
-		"sessionId": sessionID,
-		"question":  question,
-	})
-}
-
-func (h *FlagGameHandler) GetQuestion(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	sessionID := r.URL.Query().Get("sessionId")
-	if sessionID == "" {
-		http.Error(w, "Session ID required", http.StatusBadRequest)
-		return
-	}
-
-	// Get locale from query parameter, fallback to session locale or English
-	locale := r.URL.Query().Get("locale")
-	if locale == "" {
-		locale = "en"
-	}
-
-	sessionsMutex.RLock()
-	session, exists := sessions[sessionID]
-	sessionsMutex.RUnlock()
-	if !exists {
-		http.Error(w, "Session not found", http.StatusNotFound)
-		return
-	}
-
-	// Update session locale if provided
-	if locale != "" {
-		session.Locale = locale
-	} else if session.Locale == "" {
-		session.Locale = "en"
-	}
-
-	locale = session.Locale
-
-	// Get filtered countries
-	filteredCountries := countries
-	if session.Region != "" && session.Region != "World" {
-		filteredCountries = []models.Country{}
-		for _, country := range countries {
-			if country.Region == session.Region {
-				filteredCountries = append(filteredCountries, country)
-			}
-		}
-	}
-
-	// Only generate a new question if one hasn't been generated yet for this round
-	var question GameQuestion
-	if session.CurrentQuestionID != "" && session.CurrentQuestionCountry != "" {
-		// Return the same question (regenerate with same country to ensure translations are up to date)
-		question = regenerateQuestionWithCountry(filteredCountries, session, locale, session.CurrentQuestionCountry)
-	} else {
-		// Generate a new question
-		question = generateQuestion(filteredCountries, session, locale)
-		session.CurrentQuestionID = question.QuestionID
-		session.CurrentQuestionCountry = session.CurrentCorrectCCA2
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(question)
-}
-
-func (h *FlagGameHandler) SubmitAnswer(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	var req struct {
-		SessionID  string `json:"sessionId"`
-		QuestionID string `json:"questionId"`
-		AnswerCCA2 string `json:"answerCca2"`
-		Locale     string `json:"locale"`
-	}
-
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request", http.StatusBadRequest)
-		return
-	}
-
-	sessionsMutex.RLock()
-	session, exists := sessions[req.SessionID]
-	sessionsMutex.RUnlock()
-	if !exists {
-		http.Error(w, "Session not found", http.StatusNotFound)
-		return
-	}
-
-	// Update locale if provided, otherwise use session locale
-	locale := req.Locale
-	if locale == "" {
-		locale = session.Locale
-	}
-	if locale == "" {
-		locale = "en"
-	}
-	session.Locale = locale
-
-	// Find correct answer from question (we need to store it in session)
-	// For now, we'll look it up from the question ID
-	// In a real implementation, you'd store the correct answer in the session
-
-	// This is a simplified version - in production, store question->answer mapping
-	correct := false
-	correctCCA2 := ""
-	correctName := ""
-
-	// For now, we'll need to store the current question's answer in the session
-	// Let's add a field to track the current correct answer
-	if session.CurrentCorrectCCA2 != "" {
-		correct = req.AnswerCCA2 == session.CurrentCorrectCCA2
-		correctCCA2 = session.CurrentCorrectCCA2
-		// Get translated name
-		for _, country := range countries {
-			if country.CCA2 == correctCCA2 {
-				correctName = country.GetTranslatedName(locale)
-				break
-			}
-		}
-		if correctName == "" {
-			correctName = session.CurrentCorrectName
-		}
-	}
-
-	// Check if game is already finished before incrementing
-	alreadyFinished := session.Total >= 10
-	if !alreadyFinished {
-		session.Total++
-		if correct {
-			session.Score++
-		}
-		// Clear current question so next GetQuestion call will generate a new one
-		session.CurrentQuestionID = ""
-		session.CurrentQuestionCountry = ""
-	}
-
-	response := map[string]interface{}{
-		"correct":     correct,
-		"correctCca2": correctCCA2,
-		"correctName": correctName,
-		"score":       session.Score,
-		"total":       session.Total,
-		"finished":    session.Total >= 10,
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(response)
-}
-
-func (h *FlagGameHandler) GetScore(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	sessionID := r.URL.Query().Get("sessionId")
-	if sessionID == "" {
-		http.Error(w, "Session ID required", http.StatusBadRequest)
-		return
-	}
-
-	sessionsMutex.RLock()
-	session, exists := sessions[sessionID]
-	sessionsMutex.RUnlock()
-	if !exists {
-		http.Error(w, "Session not found", http.StatusNotFound)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{
-		"score": session.Score,
-		"total": session.Total,
-	})
-}
-
-func generateQuestion(availableCountries []models.Country, session *GameSession, locale string) GameQuestion {
-	// Find a country that hasn't been used
-	var country models.Country
-	maxAttempts := len(availableCountries) * 2 // Safety limit
-	attempts := 0
-	for {
-		country = availableCountries[rand.Intn(len(availableCountries))]
-		if !session.UsedCountries[country.CCA2] {
-			break
-		}
-		attempts++
-		// If all countries used, reset
-		if len(session.UsedCountries) >= len(availableCountries) {
-			session.UsedCountries = make(map[string]bool)
-			break
-		}
-		// Safety: prevent infinite loop
-		if attempts >= maxAttempts {
-			session.UsedCountries = make(map[string]bool)
-			break
-		}
-	}
-	session.UsedCountries[country.CCA2] = true
-
-	// Store correct answer in session (store English name as fallback)
-	session.CurrentCorrectCCA2 = country.CCA2
-	session.CurrentCorrectName = country.Name.Common
-
-	// Generate options with translated names
-	options := []models.Country{country}
-	usedOptions := make(map[string]bool)
-	usedOptions[country.CCA2] = true
-
-	for len(options) < 4 {
-		option := availableCountries[rand.Intn(len(availableCountries))]
-		if !usedOptions[option.CCA2] {
-			options = append(options, option)
-			usedOptions[option.CCA2] = true
-		}
-	}
-
-	// Shuffle options
-	rand.Shuffle(len(options), func(i, j int) {
-		options[i], options[j] = options[j], options[i]
-	})
-
-	flagURL := "/assets/twemoji_flags_cca2/" + country.CCA2 + ".svg"
-	questionID := generateQuestionID()
-
-	// Translate country names in options
-	translatedOptions := getTranslatedCountries(options, locale)
-
-	return GameQuestion{
-		FlagURL:    flagURL,
-		Options:    translatedOptions,
-		QuestionID: questionID,
-	}
-}
-
-// regenerateQuestionWithCountry regenerates a question with the same country (for locale updates)
-func regenerateQuestionWithCountry(availableCountries []models.Country, session *GameSession, locale string, countryCCA2 string) GameQuestion {
-	// Find the country
-	var country models.Country
-	for _, c := range availableCountries {
-		if c.CCA2 == countryCCA2 {
-			country = c
-			break
-		}
-	}
-
-	// If country not found, generate a new question instead
-	if country.CCA2 == "" {
-		return generateQuestion(availableCountries, session, locale)
-	}
-
-	// Store correct answer in session
-	session.CurrentCorrectCCA2 = country.CCA2
-	session.CurrentCorrectName = country.Name.Common
-
-	// Generate options with translated names (same country, but options may vary)
-	options := []models.Country{country}
-	usedOptions := make(map[string]bool)
-	usedOptions[country.CCA2] = true
-
-	for len(options) < 4 {
-		option := availableCountries[rand.Intn(len(availableCountries))]
-		if !usedOptions[option.CCA2] {
-			options = append(options, option)
-			usedOptions[option.CCA2] = true
-		}
-	}
-
-	// Shuffle options
-	rand.Shuffle(len(options), func(i, j int) {
-		options[i], options[j] = options[j], options[i]
-	})
-
-	flagURL := "/assets/twemoji_flags_cca2/" + country.CCA2 + ".svg"
-	// Keep the same question ID to maintain consistency
-	questionID := session.CurrentQuestionID
-	if questionID == "" {
-		// If no question ID exists, generate one (shouldn't happen, but safety check)
-		questionID = generateQuestionID()
-		session.CurrentQuestionID = questionID
-	}
-
-	// Translate country names in options
-	translatedOptions := getTranslatedCountries(options, locale)
-
-	return GameQuestion{
-		FlagURL:    flagURL,
-		Options:    translatedOptions,
-		QuestionID: questionID,
-	}
-}
-
+// generateSessionID returns an id nobody can guess: it is all a request needs
+// to play, or to save the points of, a game.
 func generateSessionID() string {
-	return time.Now().Format("20060102150405") + "-" + string(rune(rand.Intn(1000)))
+	b := make([]byte, 16)
+	if _, err := crand.Read(b); err != nil {
+		panic(err)
+	}
+	return hex.EncodeToString(b)
 }
 
-func generateQuestionID() string {
-	return time.Now().Format("20060102150405.000000")
-}
+func generateQuestionID() string { return generateSessionID()[:16] }
 
 // ============================================
 // Debug/Browse Handlers
@@ -548,34 +172,8 @@ func (h *DebugHandler) GetWorldGeoJSON(w http.ResponseWriter, r *http.Request) {
 }
 
 // ============================================
-// Shape Game Handler
+// Countries with a map shape
 // ============================================
-
-type ShapeGameHandler struct{}
-
-type ShapeGameSession struct {
-	CreatedAt          time.Time       `json:"-"` // used by the session sweeper
-	SessionID          string          `json:"sessionId"`
-	Score              int             `json:"score"`
-	Total              int             `json:"total"`
-	Region             string          `json:"region"`
-	Locale             string          `json:"-"` // User's locale for translations
-	UsedCountries      map[string]bool `json:"-"`
-	CurrentCorrectCCA2 string          `json:"-"`
-	CurrentCorrectCCA3 string          `json:"-"`
-	CurrentCorrectName string          `json:"-"`
-}
-
-type ShapeQuestion struct {
-	GeoJSON    interface{}      `json:"geoJson"`
-	Options    []models.Country `json:"options"`
-	QuestionID string           `json:"questionId"`
-}
-
-var (
-	shapeSessions      = make(map[string]*ShapeGameSession)
-	shapeSessionsMutex sync.RWMutex
-)
 
 // countriesWithGeoCache caches the list of countries with geo data per region
 var (
@@ -633,550 +231,6 @@ func countriesWithGeo(region string) []models.Country {
 	return result
 }
 
-func (h *ShapeGameHandler) StartGame(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	var req struct {
-		Region     string `json:"region"`
-		Locale     string `json:"locale"`
-		RoundCount int    `json:"roundCount"`
-	}
-
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request", http.StatusBadRequest)
-		return
-	}
-
-	// Default to English if locale not provided
-	locale := req.Locale
-	if locale == "" {
-		locale = "en"
-	}
-
-	// Filter countries with geo data
-	filteredCountries := countriesWithGeo(req.Region)
-
-	if len(filteredCountries) == 0 {
-		http.Error(w, "No countries available", http.StatusBadRequest)
-		return
-	}
-
-	// Create session
-	sessionID := generateSessionID()
-	session := &ShapeGameSession{
-		CreatedAt:     time.Now(),
-		SessionID:     sessionID,
-		Score:         0,
-		Total:         0,
-		Region:        req.Region,
-		Locale:        locale,
-		UsedCountries: make(map[string]bool),
-	}
-	shapeSessions[sessionID] = session
-
-	// Generate first question
-	question := generateShapeQuestion(filteredCountries, session, locale)
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{
-		"sessionId": sessionID,
-		"question":  question,
-	})
-}
-
-func (h *ShapeGameHandler) GetQuestion(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	sessionID := r.URL.Query().Get("sessionId")
-	if sessionID == "" {
-		http.Error(w, "Session ID required", http.StatusBadRequest)
-		return
-	}
-
-	// Get locale from query parameter
-	locale := r.URL.Query().Get("locale")
-	if locale == "" {
-		locale = "en"
-	}
-
-	session, exists := shapeSessions[sessionID]
-	if !exists {
-		http.Error(w, "Session not found", http.StatusNotFound)
-		return
-	}
-
-	// Update session locale if provided
-	if locale != "" {
-		session.Locale = locale
-	} else if session.Locale == "" {
-		session.Locale = "en"
-	}
-	locale = session.Locale
-
-	filteredCountries := countriesWithGeo(session.Region)
-	question := generateShapeQuestion(filteredCountries, session, locale)
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(question)
-}
-
-func (h *ShapeGameHandler) SubmitAnswer(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	var req struct {
-		SessionID  string `json:"sessionId"`
-		QuestionID string `json:"questionId"`
-		AnswerCCA2 string `json:"answerCca2"`
-		Locale     string `json:"locale"`
-	}
-
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request", http.StatusBadRequest)
-		return
-	}
-
-	session, exists := shapeSessions[req.SessionID]
-	if !exists {
-		http.Error(w, "Session not found", http.StatusNotFound)
-		return
-	}
-
-	// Update locale if provided
-	locale := req.Locale
-	if locale == "" {
-		locale = session.Locale
-	}
-	if locale == "" {
-		locale = "en"
-	}
-	session.Locale = locale
-
-	correct := false
-	correctCCA2 := ""
-	correctName := ""
-
-	if session.CurrentCorrectCCA2 != "" {
-		correct = req.AnswerCCA2 == session.CurrentCorrectCCA2
-		correctCCA2 = session.CurrentCorrectCCA2
-		// Get translated name
-		for _, country := range countries {
-			if country.CCA2 == correctCCA2 {
-				correctName = country.GetTranslatedName(locale)
-				break
-			}
-		}
-		if correctName == "" {
-			correctName = session.CurrentCorrectName
-		}
-	}
-
-	// Check if game is already finished before incrementing
-	alreadyFinished := session.Total >= 10
-	if !alreadyFinished {
-		session.Total++
-		if correct {
-			session.Score++
-		}
-	}
-
-	response := map[string]interface{}{
-		"correct":     correct,
-		"correctCca2": correctCCA2,
-		"correctName": correctName,
-		"score":       session.Score,
-		"total":       session.Total,
-		"finished":    session.Total >= 10,
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(response)
-}
-
-func (h *ShapeGameHandler) GetScore(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	sessionID := r.URL.Query().Get("sessionId")
-	if sessionID == "" {
-		http.Error(w, "Session ID required", http.StatusBadRequest)
-		return
-	}
-
-	session, exists := shapeSessions[sessionID]
-	if !exists {
-		http.Error(w, "Session not found", http.StatusNotFound)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{
-		"score": session.Score,
-		"total": session.Total,
-	})
-}
-
-func generateShapeQuestion(availableCountries []models.Country, session *ShapeGameSession, locale string) ShapeQuestion {
-	// Find a country that hasn't been used and has geo data
-	var country models.Country
-	var geoData models.GeoJSON
-	var err error
-
-	maxAttempts := len(availableCountries) * 2 // Safety limit
-	attempts := 0
-	for {
-		country = availableCountries[rand.Intn(len(availableCountries))]
-		if !session.UsedCountries[country.CCA2] {
-			geoData, err = data.LoadGeoData(country.CCA3)
-			if err == nil {
-				break
-			}
-		}
-		attempts++
-		// If all countries used, reset
-		if len(session.UsedCountries) >= len(availableCountries) {
-			session.UsedCountries = make(map[string]bool)
-			break
-		}
-		// Safety: prevent infinite loop
-		if attempts >= maxAttempts {
-			session.UsedCountries = make(map[string]bool)
-			// Get any country that has geo data
-			for _, c := range availableCountries {
-				if geoData, err = data.LoadGeoData(c.CCA3); err == nil {
-					country = c
-					break
-				}
-			}
-			break
-		}
-	}
-	session.UsedCountries[country.CCA2] = true
-
-	// Store correct answer in session
-	session.CurrentCorrectCCA2 = country.CCA2
-	session.CurrentCorrectCCA3 = country.CCA3
-	session.CurrentCorrectName = country.Name.Common
-
-	// Generate options
-	options := []models.Country{country}
-	usedOptions := make(map[string]bool)
-	usedOptions[country.CCA2] = true
-
-	for len(options) < 4 {
-		option := availableCountries[rand.Intn(len(availableCountries))]
-		if !usedOptions[option.CCA2] {
-			options = append(options, option)
-			usedOptions[option.CCA2] = true
-		}
-	}
-
-	// Shuffle options
-	rand.Shuffle(len(options), func(i, j int) {
-		options[i], options[j] = options[j], options[i]
-	})
-
-	// Translate country names in options
-	translatedOptions := getTranslatedCountries(options, locale)
-
-	questionID := generateQuestionID()
-
-	return ShapeQuestion{
-		GeoJSON:    geoData,
-		Options:    translatedOptions,
-		QuestionID: questionID,
-	}
-}
-
-// ============================================
-// Capital Game Handler
-// ============================================
-
-type CapitalGameHandler struct{}
-
-type CapitalGameSession struct {
-	CreatedAt             time.Time       `json:"-"` // used by the session sweeper
-	SessionID             string          `json:"sessionId"`
-	Score                 int             `json:"score"`
-	Total                 int             `json:"total"`
-	Region                string          `json:"region"`
-	Locale                string          `json:"-"` // User's locale for translations
-	UsedCountries         map[string]bool `json:"-"`
-	CurrentCorrectCCA2    string          `json:"-"`
-	CurrentCorrectName    string          `json:"-"`
-	CurrentCorrectCapital string          `json:"-"`
-}
-
-type CapitalQuestion struct {
-	CountryName string   `json:"countryName"`
-	CountryCCA2 string   `json:"countryCca2"`
-	Options     []string `json:"options"`
-	QuestionID  string   `json:"questionId"`
-}
-
-var (
-	capitalSessions      = make(map[string]*CapitalGameSession)
-	capitalSessionsMutex sync.RWMutex
-)
-
-func (h *CapitalGameHandler) StartGame(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	var req struct {
-		Region     string `json:"region"`
-		Locale     string `json:"locale"`
-		RoundCount int    `json:"roundCount"`
-	}
-
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request", http.StatusBadRequest)
-		return
-	}
-
-	// Default to English if locale not provided
-	locale := req.Locale
-	if locale == "" {
-		locale = "en"
-	}
-
-	// Filter countries by region and ensure they have capitals
-	filteredCountries := []models.Country{}
-	for _, country := range countries {
-		if len(country.Capital) > 0 && country.Capital[0] != "" {
-			if req.Region == "" || req.Region == "World" || country.Region == req.Region {
-				filteredCountries = append(filteredCountries, country)
-			}
-		}
-	}
-
-	if len(filteredCountries) < 4 {
-		http.Error(w, "Not enough countries with capitals available", http.StatusBadRequest)
-		return
-	}
-
-	sessionID := generateSessionID()
-	session := &CapitalGameSession{
-		CreatedAt:     time.Now(),
-		SessionID:     sessionID,
-		Score:         0,
-		Total:         0,
-		Region:        req.Region,
-		Locale:        locale,
-		UsedCountries: make(map[string]bool),
-	}
-	capitalSessions[sessionID] = session
-
-	question := generateCapitalQuestion(filteredCountries, session, locale)
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{
-		"sessionId": sessionID,
-		"question":  question,
-	})
-}
-
-func (h *CapitalGameHandler) GetQuestion(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	sessionID := r.URL.Query().Get("sessionId")
-	if sessionID == "" {
-		http.Error(w, "Session ID required", http.StatusBadRequest)
-		return
-	}
-
-	// Get locale from query parameter
-	locale := r.URL.Query().Get("locale")
-	if locale == "" {
-		locale = "en"
-	}
-
-	session, exists := capitalSessions[sessionID]
-	if !exists {
-		http.Error(w, "Session not found", http.StatusNotFound)
-		return
-	}
-
-	// Update session locale if provided
-	if locale != "" {
-		session.Locale = locale
-	} else if session.Locale == "" {
-		session.Locale = "en"
-	}
-	locale = session.Locale
-
-	// Filter countries
-	filteredCountries := []models.Country{}
-	for _, country := range countries {
-		if len(country.Capital) > 0 && country.Capital[0] != "" {
-			if session.Region == "" || session.Region == "World" || country.Region == session.Region {
-				filteredCountries = append(filteredCountries, country)
-			}
-		}
-	}
-
-	question := generateCapitalQuestion(filteredCountries, session, locale)
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(question)
-}
-
-func (h *CapitalGameHandler) SubmitAnswer(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	var req struct {
-		SessionID  string `json:"sessionId"`
-		QuestionID string `json:"questionId"`
-		Answer     string `json:"answer"`
-		Locale     string `json:"locale"`
-	}
-
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "Invalid request", http.StatusBadRequest)
-		return
-	}
-
-	session, exists := capitalSessions[req.SessionID]
-	if !exists {
-		http.Error(w, "Session not found", http.StatusNotFound)
-		return
-	}
-
-	// Update locale if provided
-	locale := req.Locale
-	if locale == "" {
-		locale = session.Locale
-	}
-	if locale == "" {
-		locale = "en"
-	}
-	session.Locale = locale
-
-	// Get translated country name
-	correctCountryName := session.CurrentCorrectName
-	if session.CurrentCorrectCCA2 != "" {
-		for _, country := range countries {
-			if country.CCA2 == session.CurrentCorrectCCA2 {
-				correctCountryName = country.GetTranslatedName(locale)
-				break
-			}
-		}
-	}
-
-	// Check if game is already finished before incrementing
-	alreadyFinished := session.Total >= 10
-	var correct bool
-	if !alreadyFinished {
-		session.Total++
-		correct = utils.NormalizeAnswerForCompare(req.Answer) == utils.NormalizeAnswerForCompare(session.CurrentCorrectCapital)
-		if correct {
-			session.Score++
-		}
-	} else {
-		correct = false
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{
-		"correct":        correct,
-		"correctCapital": session.CurrentCorrectCapital,
-		"correctCountry": correctCountryName,
-		"score":          session.Score,
-		"total":          session.Total,
-	})
-}
-
-func (h *CapitalGameHandler) GetScore(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	sessionID := r.URL.Query().Get("sessionId")
-	if sessionID == "" {
-		http.Error(w, "Session ID required", http.StatusBadRequest)
-		return
-	}
-
-	session, exists := capitalSessions[sessionID]
-	if !exists {
-		http.Error(w, "Session not found", http.StatusNotFound)
-		return
-	}
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{
-		"score": session.Score,
-		"total": session.Total,
-	})
-}
-
-func generateCapitalQuestion(availableCountries []models.Country, session *CapitalGameSession, locale string) CapitalQuestion {
-	// Find a country that hasn't been used
-	var country models.Country
-	for {
-		country = availableCountries[rand.Intn(len(availableCountries))]
-		if !session.UsedCountries[country.CCA2] && len(country.Capital) > 0 {
-			break
-		}
-		if len(session.UsedCountries) >= len(availableCountries) {
-			session.UsedCountries = make(map[string]bool)
-		}
-	}
-	session.UsedCountries[country.CCA2] = true
-
-	correctCapital := country.Capital[0]
-	session.CurrentCorrectCCA2 = country.CCA2
-	session.CurrentCorrectName = country.Name.Common
-	session.CurrentCorrectCapital = correctCapital
-
-	// Generate options (capitals from other countries)
-	options := []string{correctCapital}
-	usedCapitals := make(map[string]bool)
-	usedCapitals[correctCapital] = true
-
-	for len(options) < 4 {
-		option := availableCountries[rand.Intn(len(availableCountries))]
-		if len(option.Capital) > 0 && !usedCapitals[option.Capital[0]] {
-			options = append(options, option.Capital[0])
-			usedCapitals[option.Capital[0]] = true
-		}
-	}
-
-	// Shuffle options
-	rand.Shuffle(len(options), func(i, j int) {
-		options[i], options[j] = options[j], options[i]
-	})
-
-	// Get translated country name
-	translatedCountryName := country.GetTranslatedName(locale)
-
-	return CapitalQuestion{
-		CountryName: translatedCountryName,
-		CountryCCA2: country.CCA2,
-		Options:     options,
-		QuestionID:  generateQuestionID(),
-	}
-}
-
 // ============================================
 // Higher Lower Game Handler
 // ============================================
@@ -1222,34 +276,51 @@ type HigherLowerSession struct {
 	Locale       string              `json:"-"` // User's locale for translations
 	CurrentLeft  HigherLowerItem     `json:"-"`
 	CurrentRight HigherLowerItem     `json:"-"`
-	UsedPairs    map[string]bool     `json:"-"`
+	Used         map[string]bool     `json:"-"`
 	GameOver     bool                `json:"gameOver"`
+	LastRight    string              `json:"-"` // country judged last, and what we replied
+	LastReply    map[string]any      `json:"-"`
 }
 
 var (
-	higherLowerSessions      = make(map[string]*HigherLowerSession)
-	higherLowerSessionsMutex sync.RWMutex
+	higherLowerSessions = make(map[string]*HigherLowerSession)
 )
 
-// ContinentData holds continent comparison data
-type ContinentData struct {
-	Name         string
-	CountryCount int
-}
-
-func getContinentData() []ContinentData {
-	continentCounts := make(map[string]int)
-	for _, country := range countries {
-		if country.Region != "" {
-			continentCounts[country.Region]++
+// higherLowerPool lists what can be compared in a category.
+func higherLowerPool(category HigherLowerCategory, locale string) []HigherLowerItem {
+	pool := []HigherLowerItem{}
+	if category == CategoryContinents {
+		emojis := map[string]string{"Africa": "🌍", "Americas": "🌎", "Asia": "🌏", "Europe": "🏰", "Oceania": "🏝️"}
+		counts := map[string]int{}
+		for _, c := range countries {
+			if emojis[c.Region] != "" {
+				counts[c.Region]++
+			}
+		}
+		for name, n := range counts {
+			pool = append(pool, HigherLowerItem{Name: name, Value: float64(n), ImageURL: emojis[name]})
+		}
+		return pool
+	}
+	for i := range countries {
+		c := &countries[i]
+		v := float64(c.Population)
+		if category == CategoryArea {
+			v = c.Area
+		}
+		if v > 0 {
+			pool = append(pool, HigherLowerItem{Name: c.GetTranslatedName(locale), Value: v, CCA2: c.CCA2, ImageURL: flagURL(c.CCA2)})
 		}
 	}
+	return pool
+}
 
-	result := []ContinentData{}
-	for name, count := range continentCounts {
-		result = append(result, ContinentData{Name: name, CountryCount: count})
+// key identifies an item no matter the language.
+func (i HigherLowerItem) key() string {
+	if i.CCA2 != "" {
+		return i.CCA2
 	}
-	return result
+	return i.Name
 }
 
 func (h *HigherLowerHandler) StartGame(w http.ResponseWriter, r *http.Request) {
@@ -1259,9 +330,8 @@ func (h *HigherLowerHandler) StartGame(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		Category   string `json:"category"`
-		Locale     string `json:"locale"`
-		RoundCount int    `json:"roundCount"`
+		Category string `json:"category"`
+		Locale   string `json:"locale"`
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -1287,9 +357,10 @@ func (h *HigherLowerHandler) StartGame(w http.ResponseWriter, r *http.Request) {
 		HighScore: 0,
 		Category:  category,
 		Locale:    locale,
-		UsedPairs: make(map[string]bool),
+		Used:      make(map[string]bool),
 		GameOver:  false,
 	}
+	makeRoom(higherLowerSessions)
 	higherLowerSessions[sessionID] = session
 
 	comparison := generateHigherLowerComparison(session, locale)
@@ -1312,6 +383,7 @@ func (h *HigherLowerHandler) SubmitAnswer(w http.ResponseWriter, r *http.Request
 	var req struct {
 		SessionID string `json:"sessionId"`
 		Answer    string `json:"answer"` // "higher" or "lower"
+		Right     string `json:"right"`  // cca2 of the country being judged
 		Locale    string `json:"locale"`
 	}
 
@@ -1336,6 +408,12 @@ func (h *HigherLowerHandler) SubmitAnswer(w http.ResponseWriter, r *http.Request
 	}
 	session.Locale = locale
 
+	// Sent again because the first reply got lost.
+	if req.Right != "" && req.Right == session.LastRight {
+		writeJSON(w, http.StatusOK, session.LastReply)
+		return
+	}
+
 	if session.GameOver {
 		http.Error(w, "Game is over", http.StatusBadRequest)
 		return
@@ -1346,12 +424,17 @@ func (h *HigherLowerHandler) SubmitAnswer(w http.ResponseWriter, r *http.Request
 	rightValue := session.CurrentRight.Value
 
 	var correct bool
-	if req.Answer == "higher" {
+	switch req.Answer {
+	case "higher":
 		correct = rightValue >= leftValue
-	} else {
+	case "lower":
 		correct = rightValue <= leftValue
+	default:
+		http.Error(w, "Invalid answer", http.StatusBadRequest)
+		return
 	}
 
+	answered := session.CurrentRight.CCA2
 	var nextComparison *HigherLowerComparison
 	if correct {
 		session.Score++
@@ -1377,6 +460,7 @@ func (h *HigherLowerHandler) SubmitAnswer(w http.ResponseWriter, r *http.Request
 	if nextComparison != nil {
 		response["nextComparison"] = nextComparison
 	}
+	session.LastRight, session.LastReply = answered, response
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(response)
@@ -1409,153 +493,38 @@ func (h *HigherLowerHandler) GetScore(w http.ResponseWriter, r *http.Request) {
 }
 
 func generateHigherLowerComparison(session *HigherLowerSession, locale string) *HigherLowerComparison {
-	var left, right HigherLowerItem
-	var valueLabel string
-
-	switch session.Category {
-	case CategoryPopulation:
-		valueLabel = "population"
-		left, right = generateCountryPair(session, locale, func(c models.Country) float64 {
-			return float64(c.Population)
-		})
-	case CategoryArea:
-		valueLabel = "km² area"
-		left, right = generateCountryPair(session, locale, func(c models.Country) float64 {
-			return c.Area
-		})
-	case CategoryContinents:
-		valueLabel = "countries"
-		left, right = generateContinentPair(session)
-	default:
-		valueLabel = "population"
-		left, right = generateCountryPair(session, locale, func(c models.Country) float64 {
-			return float64(c.Population)
-		})
+	pool := higherLowerPool(session.Category, locale)
+	next := func() HigherLowerItem {
+		for round := 0; round < 2; round++ {
+			for _, i := range rand.Perm(len(pool)) {
+				k := pool[i].key()
+				if !session.Used[k] && k != session.CurrentLeft.key() {
+					session.Used[k] = true
+					return pool[i]
+				}
+			}
+			session.Used = map[string]bool{} // everything was shown: start over
+		}
+		return HigherLowerItem{}
 	}
-
-	// If this is first comparison, store both
 	if session.CurrentLeft.Name == "" {
-		session.CurrentLeft = left
-	} else {
-		// Use existing left
-		left = session.CurrentLeft
+		session.CurrentLeft = next()
 	}
-	session.CurrentRight = right
+	for _, item := range pool { // the language may have changed
+		if item.key() == session.CurrentLeft.key() {
+			session.CurrentLeft.Name = item.Name
+		}
+	}
+	session.CurrentRight = next()
 
+	label := map[HigherLowerCategory]string{CategoryPopulation: "population", CategoryArea: "km² area", CategoryContinents: "countries"}
+	right := session.CurrentRight
 	return &HigherLowerComparison{
-		Left:       left,
+		Left:       session.CurrentLeft,
 		Right:      HigherLowerHiddenItem{Name: right.Name, CCA2: right.CCA2, ImageURL: right.ImageURL},
 		Category:   session.Category,
-		ValueLabel: valueLabel,
+		ValueLabel: label[session.Category],
 	}
-}
-
-func generateCountryPair(session *HigherLowerSession, locale string, getValue func(models.Country) float64) (HigherLowerItem, HigherLowerItem) {
-	// Filter countries with valid data
-	validCountries := []models.Country{}
-	for _, c := range countries {
-		if getValue(c) > 0 {
-			validCountries = append(validCountries, c)
-		}
-	}
-
-	var left, right models.Country
-
-	// Get left (if not already set)
-	if session.CurrentLeft.Name == "" {
-		for {
-			left = validCountries[rand.Intn(len(validCountries))]
-			if getValue(left) > 0 {
-				break
-			}
-		}
-	}
-
-	// Get right (different from left)
-	for {
-		right = validCountries[rand.Intn(len(validCountries))]
-		pairKey := session.CurrentLeft.Name + "-" + right.Name.Common
-		if right.CCA2 != session.CurrentLeft.CCA2 && !session.UsedPairs[pairKey] {
-			session.UsedPairs[pairKey] = true
-			break
-		}
-	}
-
-	leftItem := HigherLowerItem{
-		Name:     left.GetTranslatedName(locale),
-		Value:    getValue(left),
-		CCA2:     left.CCA2,
-		ImageURL: "/assets/twemoji_flags_cca2/" + left.CCA2 + ".svg",
-	}
-
-	rightItem := HigherLowerItem{
-		Name:     right.GetTranslatedName(locale),
-		Value:    getValue(right),
-		CCA2:     right.CCA2,
-		ImageURL: "/assets/twemoji_flags_cca2/" + right.CCA2 + ".svg",
-	}
-
-	// If left was already set, use it (but update name if locale changed)
-	if session.CurrentLeft.Name != "" {
-		leftItem = session.CurrentLeft
-		// Update name if locale changed
-		leftItem.Name = left.GetTranslatedName(locale)
-	}
-
-	return leftItem, rightItem
-}
-
-func generateContinentPair(session *HigherLowerSession) (HigherLowerItem, HigherLowerItem) {
-	continents := getContinentData()
-
-	var left, right ContinentData
-
-	// Get left (if not already set)
-	if session.CurrentLeft.Name == "" {
-		left = continents[rand.Intn(len(continents))]
-	}
-
-	// Get right (different from left)
-	for {
-		right = continents[rand.Intn(len(continents))]
-		leftName := session.CurrentLeft.Name
-		if leftName == "" {
-			leftName = left.Name
-		}
-		pairKey := leftName + "-" + right.Name
-		if right.Name != leftName && !session.UsedPairs[pairKey] {
-			session.UsedPairs[pairKey] = true
-			break
-		}
-	}
-
-	// Continent emoji mapping
-	continentEmojis := map[string]string{
-		"Africa":   "🌍",
-		"Americas": "🌎",
-		"Asia":     "🌏",
-		"Europe":   "🏰",
-		"Oceania":  "🏝️",
-	}
-
-	leftItem := HigherLowerItem{
-		Name:     left.Name,
-		Value:    float64(left.CountryCount),
-		ImageURL: continentEmojis[left.Name],
-	}
-
-	rightItem := HigherLowerItem{
-		Name:     right.Name,
-		Value:    float64(right.CountryCount),
-		ImageURL: continentEmojis[right.Name],
-	}
-
-	// If left was already set, use it
-	if session.CurrentLeft.Name != "" {
-		leftItem = session.CurrentLeft
-	}
-
-	return leftItem, rightItem
 }
 
 // Worldle game handler
@@ -1569,8 +538,7 @@ type WorldleSession struct {
 }
 
 var (
-	worldleSessions      = make(map[string]*WorldleSession)
-	worldleSessionsMutex sync.RWMutex
+	worldleSessions = make(map[string]*WorldleSession)
 )
 
 func (h *WorldleGameHandler) StartGame(w http.ResponseWriter, r *http.Request) {
@@ -1580,8 +548,7 @@ func (h *WorldleGameHandler) StartGame(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		Locale     string `json:"locale"`
-		RoundCount int    `json:"roundCount"`
+		Locale string `json:"locale"`
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -1603,12 +570,8 @@ func (h *WorldleGameHandler) StartGame(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	roundCount := req.RoundCount
-	if roundCount <= 0 {
-		roundCount = 5
-	}
 	// Create game logic instance
-	gameLogic := guessing.NewLogic(filteredCountries, roundCount)
+	gameLogic := guessing.NewLogic(filteredCountries)
 	if err := gameLogic.NewGame(); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -1622,6 +585,7 @@ func (h *WorldleGameHandler) StartGame(w http.ResponseWriter, r *http.Request) {
 		Locale:    locale,
 		Logic:     gameLogic,
 	}
+	makeRoom(worldleSessions)
 	worldleSessions[sessionID] = session
 
 	state := gameLogic.GetState()
@@ -1678,6 +642,7 @@ func (h *WorldleGameHandler) SubmitGuess(w http.ResponseWriter, r *http.Request)
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]interface{}{
 			"isValidGuess": false,
+			"repeated":     result.Repeated,
 			"error":        result.Error,
 		})
 		return
@@ -1725,6 +690,38 @@ func (h *WorldleGameHandler) SubmitGuess(w http.ResponseWriter, r *http.Request)
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(response)
+}
+
+// GiveUp ends the game and reveals the country.
+func (h *WorldleGameHandler) GiveUp(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	var req struct {
+		SessionID string `json:"sessionId"`
+		Locale    string `json:"locale"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	session := worldleSessions[req.SessionID]
+	if session == nil {
+		http.Error(w, "Session not found", http.StatusNotFound)
+		return
+	}
+	if err := session.Logic.GiveUp(); err != nil {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
+	c := session.Logic.GetState().CurrentCountry
+	writeJSON(w, http.StatusOK, map[string]any{
+		"isComplete": true,
+		"guessCount": len(session.Logic.GetState().Guesses),
+		"correctCountry": map[string]any{
+			"cca2": c.CCA2, "name": c.GetTranslatedName(orEnglish(req.Locale)), "flagUrl": flagURL(c.CCA2),
+		},
+	})
 }
 
 func (h *WorldleGameHandler) GetState(w http.ResponseWriter, r *http.Request) {
@@ -1797,6 +794,8 @@ func (h *WorldleGameHandler) GetState(w http.ResponseWriter, r *http.Request) {
 // Facts game handler
 type FactsGameHandler struct{}
 
+const factsRounds = 5
+
 type FactsGameSession struct {
 	CreatedAt time.Time `json:"-"` // used by the session sweeper
 	SessionID string
@@ -1805,8 +804,7 @@ type FactsGameSession struct {
 }
 
 var (
-	factsGameSessions      = make(map[string]*FactsGameSession)
-	factsGameSessionsMutex sync.RWMutex
+	factsGameSessions = make(map[string]*FactsGameSession)
 )
 
 func (h *FactsGameHandler) StartGame(w http.ResponseWriter, r *http.Request) {
@@ -1816,8 +814,7 @@ func (h *FactsGameHandler) StartGame(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		Locale     string `json:"locale"`
-		RoundCount int    `json:"roundCount"`
+		Locale string `json:"locale"`
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -1831,12 +828,8 @@ func (h *FactsGameHandler) StartGame(w http.ResponseWriter, r *http.Request) {
 		locale = "en"
 	}
 
-	roundCount := req.RoundCount
-	if roundCount <= 0 {
-		roundCount = 5
-	}
 	// Create game logic instance
-	gameLogic := facts.NewLogic(countries, factsData, roundCount)
+	gameLogic := facts.NewLogic(countries, factsData, factsRounds)
 	if err := gameLogic.NewRound(); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -1857,17 +850,15 @@ func (h *FactsGameHandler) StartGame(w http.ResponseWriter, r *http.Request) {
 		Locale:    locale,
 		Logic:     gameLogic,
 	}
+	makeRoom(factsGameSessions)
 	factsGameSessions[sessionID] = session
 
 	state := gameLogic.GetState()
 
-	// Format fact with number prefix
-	formattedFact := fmt.Sprintf("Fact %d: %s", state.CurrentFact, currentFact)
-
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
 		"sessionId":   sessionID,
-		"currentFact": formattedFact,
+		"currentFact": currentFact,
 		"factNumber":  state.CurrentFact,
 		"triesLeft":   state.TriesLeft,
 		"score":       state.Score,
@@ -1921,6 +912,7 @@ func (h *FactsGameHandler) SubmitGuess(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]interface{}{
 			"isValidGuess": false,
+			"repeated":     result.Repeated,
 			"error":        result.Error,
 		})
 		return
@@ -1929,14 +921,11 @@ func (h *FactsGameHandler) SubmitGuess(w http.ResponseWriter, r *http.Request) {
 	// Build guess history with formatted facts
 	// Each entry corresponds to a guess, and each guess reveals a new fact
 	// Entry 0 = guess 1 (fact 1), entry 1 = guess 2 (fact 2), etc.
-	countries := data.LoadCountries()
 	guessHistory := []map[string]interface{}{}
 	for i, entry := range result.GuessHistory {
-		// Format fact with number prefix
 		var factText string
 		if entry.Fact != "" {
-			factNum := i + 1
-			factText = fmt.Sprintf("Fact %d: %s", factNum, entry.Fact)
+			factText = entry.Fact
 		}
 
 		// Determine if this guess was correct
@@ -1976,8 +965,7 @@ func (h *FactsGameHandler) SubmitGuess(w http.ResponseWriter, r *http.Request) {
 		if err == nil {
 			state := session.Logic.GetState()
 			nextFactNumber = state.CurrentFact
-			// Format fact with number prefix
-			nextFact = fmt.Sprintf("Fact %d: %s", nextFactNumber, fact)
+			nextFact = fact
 		}
 	}
 
@@ -2034,28 +1022,25 @@ func (h *FactsGameHandler) NextRound(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Start new round
-	if err := session.Logic.NewRound(); err != nil {
+	// Start a new round. When one is already in play (the last reply got lost),
+	// send its fact again.
+	currentFact := session.Logic.GetState().CurrentFactText
+	if err := session.Logic.NewRound(); err == nil {
+		if currentFact, err = session.Logic.GetCurrentFact(); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	} else if err != facts.ErrRoundNotOver && err != facts.ErrGameComplete {
 		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-
-	// Get first fact of new round
-	currentFact, err := session.Logic.GetCurrentFact()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 
 	state := session.Logic.GetState()
 
-	// Format fact with number prefix
-	formattedFact := fmt.Sprintf("Fact %d: %s", state.CurrentFact, currentFact)
-
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
 		"sessionId":   req.SessionID,
-		"currentFact": formattedFact,
+		"currentFact": currentFact,
 		"factNumber":  state.CurrentFact,
 		"triesLeft":   state.TriesLeft,
 		"score":       state.Score,
@@ -2104,13 +1089,11 @@ func (h *FactsGameHandler) Skip(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Build guess history with formatted facts
-	countries := data.LoadCountries()
 	guessHistory := []map[string]interface{}{}
-	for i, entry := range result.GuessHistory {
+	for _, entry := range result.GuessHistory {
 		var factText string
 		if entry.Fact != "" {
-			factNum := i + 1
-			factText = fmt.Sprintf("Fact %d: %s", factNum, entry.Fact)
+			factText = entry.Fact
 		}
 
 		// Skip entries are not correct

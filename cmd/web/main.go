@@ -1,11 +1,16 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"flag"
 	"flagged-it/internal/api"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 )
 
 func main() {
@@ -49,7 +54,23 @@ func main() {
 	log.Println("Assets: /assets/*")
 	log.Println()
 
-	if err := http.ListenAndServe("0.0.0.0:"+*port, nil); err != nil {
-		log.Fatal(err)
+	srv := &http.Server{Addr: "0.0.0.0:" + *port, ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatal(err)
+		}
+	}()
+
+	// Every deploy stops the service: finish requests, then save scores.
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	<-stop
+	log.Println("Stopping")
+	// Party event streams never end on their own, so don't wait for them long.
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(ctx); err != nil {
+		_ = srv.Close()
 	}
+	api.SaveAll()
 }

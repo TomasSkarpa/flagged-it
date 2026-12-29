@@ -40,6 +40,8 @@ export interface WorldleGameSession {
 
 export interface GuessResponse {
 	isValidGuess: boolean;
+	/** This country was already guessed; it didn't count. */
+	repeated?: boolean;
 	error?: string;
 	isCorrect: boolean;
 	guessCount: number;
@@ -104,6 +106,19 @@ export async function submitGuess(
 	return response.json();
 }
 
+/** Ends the game and tells the right country. */
+export async function giveUp(sessionId: string): Promise<Pick<GuessResponse, 'correctCountry'>> {
+	const response = await fetch(getApiUrl(API_ENDPOINTS.WORLDLE_GIVE_UP), {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ sessionId, locale: getCurrentLocale() }),
+	});
+	if (!response.ok) {
+		throw new Error(`Failed to give up: ${response.statusText}`);
+	}
+	return response.json();
+}
+
 export async function getGameState(sessionId: string): Promise<GameState> {
 	const currentLocale = getCurrentLocale();
 	const url = `${getApiUrl(API_ENDPOINTS.WORLDLE_STATE)}?sessionId=${sessionId}&locale=${currentLocale}`;
@@ -114,13 +129,4 @@ export async function getGameState(sessionId: string): Promise<GameState> {
 	}
 
 	return response.json();
-}
-
-export function formatNumber(num: number): string {
-	if (num >= 1000000) {
-		return (num / 1000000).toFixed(1) + 'M';
-	} else if (num >= 1000) {
-		return (num / 1000).toFixed(1) + 'K';
-	}
-	return num.toString();
 }

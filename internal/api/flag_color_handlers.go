@@ -8,11 +8,12 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 )
 
 type FlagColorGameHandler struct{}
+
+const flagColorRounds = 10
 
 type flagColorSession struct {
 	CreatedAt          time.Time
@@ -32,8 +33,7 @@ type flagColorSession struct {
 }
 
 var (
-	flagColorSessions      = make(map[string]*flagColorSession)
-	flagColorSessionsMutex sync.RWMutex
+	flagColorSessions = make(map[string]*flagColorSession)
 )
 
 // buildFlagColorPool returns all countries for the selected region. Flags without
@@ -58,7 +58,6 @@ func (h *FlagColorGameHandler) StartGame(w http.ResponseWriter, r *http.Request)
 	var req struct {
 		Region     string `json:"region"`
 		Locale     string `json:"locale"`
-		RoundCount int    `json:"roundCount"`
 		Difficulty string `json:"difficulty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -74,10 +73,6 @@ func (h *FlagColorGameHandler) StartGame(w http.ResponseWriter, r *http.Request)
 	if difficulty != "hard" {
 		difficulty = "easy"
 	}
-	roundLimit := req.RoundCount
-	if roundLimit <= 0 {
-		roundLimit = 10
-	}
 
 	pool := buildFlagColorPool(req.Region)
 	if len(pool) == 0 {
@@ -91,7 +86,7 @@ func (h *FlagColorGameHandler) StartGame(w http.ResponseWriter, r *http.Request)
 		SessionID:     sessionID,
 		Score:         0,
 		Total:         0,
-		RoundLimit:    roundLimit,
+		RoundLimit:    flagColorRounds,
 		Region:        req.Region,
 		Locale:        locale,
 		Difficulty:    difficulty,
@@ -104,9 +99,8 @@ func (h *FlagColorGameHandler) StartGame(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	flagColorSessionsMutex.Lock()
+	makeRoom(flagColorSessions)
 	flagColorSessions[sessionID] = session
-	flagColorSessionsMutex.Unlock()
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
@@ -204,9 +198,7 @@ func (h *FlagColorGameHandler) GetQuestion(w http.ResponseWriter, r *http.Reques
 		locale = "en"
 	}
 
-	flagColorSessionsMutex.RLock()
 	session, ok := flagColorSessions[sessionID]
-	flagColorSessionsMutex.RUnlock()
 	if !ok {
 		http.Error(w, "Session not found", http.StatusNotFound)
 		return
@@ -253,29 +245,24 @@ func (h *FlagColorGameHandler) SubmitAnswer(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	flagColorSessionsMutex.Lock()
 	session, ok := flagColorSessions[req.SessionID]
 	if !ok {
-		flagColorSessionsMutex.Unlock()
 		http.Error(w, "Session not found", http.StatusNotFound)
 		return
 	}
 
 	if session.Total >= session.RoundLimit {
-		flagColorSessionsMutex.Unlock()
 		http.Error(w, "Game already finished", http.StatusBadRequest)
 		return
 	}
 
 	if req.QuestionID == "" || req.QuestionID != session.CurrentQuestionID {
-		flagColorSessionsMutex.Unlock()
 		http.Error(w, "Invalid question", http.StatusBadRequest)
 		return
 	}
 
 	guessHex, err := flagcolor.GuessHexFromRGB(req.R, req.G, req.B)
 	if err != nil {
-		flagColorSessionsMutex.Unlock()
 		http.Error(w, "Invalid color", http.StatusBadRequest)
 		return
 	}
@@ -308,8 +295,6 @@ func (h *FlagColorGameHandler) SubmitAnswer(w http.ResponseWriter, r *http.Reque
 		}
 	}
 
-	flagColorSessionsMutex.Unlock()
-
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
 		"pointsEarned":      points,
@@ -333,9 +318,7 @@ func (h *FlagColorGameHandler) GetScore(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "Session ID required", http.StatusBadRequest)
 		return
 	}
-	flagColorSessionsMutex.RLock()
 	session, ok := flagColorSessions[sessionID]
-	flagColorSessionsMutex.RUnlock()
 	if !ok {
 		http.Error(w, "Session not found", http.StatusNotFound)
 		return

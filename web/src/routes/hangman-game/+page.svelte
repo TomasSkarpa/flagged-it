@@ -1,396 +1,206 @@
 <script lang="ts">
-	import LoadingSpinner from '$lib/components/ui/LoadingSpinner.svelte';
-	import { 
-		GameSetupScreen, 
-		GameHeader, 
-		GameContainer, 
-		GameOverScreen 
-	} from '$lib/components/game';
-	import Keyboard from '$lib/components/ui/Keyboard.svelte';
-	import type { KeyState } from '$lib/components/ui/keyboardTypes';
-	import { HangmanGame } from '$lib/api/hangmanGame';
-	import type { Country } from '$lib/types';
+	import { GameSetupScreen, GameHeader, GameContainer, GameOverScreen } from '$lib/components/game';
+	import Keyboard, { layoutLetters } from '$lib/components/ui/Keyboard.svelte';
+	import type { KeyboardLayout, KeyState } from '$lib/components/ui/keyboardTypes';
+	import { guessHangman, nextHangman, startHangman, type HangmanView } from '$lib/api/hangmanGame';
 	import { t } from '$lib/translations';
 	import { locale } from '$lib/stores/locale';
-	import { browser } from '$app/environment';
-	import { fetchCountriesListForLocale } from '$lib/utils/countriesLoader';
 	import { getKeyboardLayoutForLocale } from '$lib/utils/keyboardLayout';
 	import { calculateCurrentRound } from '$lib/utils/gameUtils';
 	import { triggerConfetti } from '$lib/utils/confetti';
 
-	let countries: Country[] = [];
-	let game: HangmanGame | null = null;
+	// Accents don't matter (C also uncovers Č), so A-Z is enough for these.
+	const LATIN: KeyboardLayout[] = ['spanish', 'turkish', 'vietnamese', 'polish', 'czech', 'indonesian'];
+	const ROUNDS = 5;
+
+	let view: HangmanView | null = null;
+	let screen: 'setup' | 'play' | 'over' = 'setup';
 	let isLoading = false;
 	let error: string | null = null;
-	let gameStarted = false;
-	let gameFinished = false;
 	let selectedRegion = '';
-	
-	// Game state
-	let currentWord: string = '';
-	let guessedWord: string[] = [];
-	let guessedLetters: string[] = [];
-	let wrongGuesses = 0;
-	let maxWrongGuesses = 6;
-	let score = 0;
-	let total = 0;
 	let keyStates: Record<string, KeyState> = {};
-	let currentCountry: Country | null = null;
 	let showFeedback = false;
 	let isCorrect = false;
-	let correctAnswer = '';
 	let customMessage = '';
+	let gameLocale = '';
 
-	// Reactive translations
-	$: currentLocale = $locale;
-	$: hangmanTitle = t('game.hangman.title', undefined, currentLocale);
-	$: hangmanDescription = t('game.hangman.description', undefined, currentLocale);
-	$: guessCountryText = t('game.hangman.guess_country', undefined, currentLocale);
-	$: alreadyGuessedText = t('game.hangman.already_guessed', undefined, currentLocale);
-	$: congratulationsText = t('game.hangman.congratulations', undefined, currentLocale);
-	
-	// Functions for translations with parameters
-	function getGameOverText(word: string): string {
-		return t('game.hangman.game_over', [word], currentLocale);
+	$: L = $locale;
+	function layoutFor(loc: string): KeyboardLayout {
+		const own = getKeyboardLayoutForLocale(loc);
+		return LATIN.includes(own) ? 'english' : own;
 	}
-	function getWrongGuessesText(wrong: number, max: number): string {
-		return t('game.hangman.wrong_guesses', [wrong, max], currentLocale);
-	}
-	function getLettersWordsText(letters: number, words: number, wordForm: string): string {
-		return t('game.hangman.letters_words', [letters, words, wordForm], currentLocale);
-	}
-	
-	// Keyboard layout based on locale
-	$: keyboardLayout = getKeyboardLayoutForLocale(currentLocale);
+	// The words stay in the language the game started in, and so do the keys.
+	$: layout = view?.english ? ('english' as KeyboardLayout) : layoutFor(gameLocale || L);
 
-	let countriesFetchSeq = 0;
-	$: if (browser && currentLocale) {
-		const seq = ++countriesFetchSeq;
-		if (countries.length === 0) {
-			isLoading = true;
+	async function start(event?: CustomEvent<{ region?: string }>) {
+		if (event) selectedRegion = event.detail.region ?? '';
+		gameLocale = L;
+		isLoading = true;
+		error = null;
+		try {
+			show(await startHangman(selectedRegion, layoutLetters(layoutFor(L))));
+			screen = 'play';
+		} catch {
+			error = t('common.try_again', undefined, L);
+			screen = 'setup';
+		} finally {
+			isLoading = false;
 		}
-		fetchCountriesListForLocale(currentLocale)
-			.then((list) => {
-				if (seq !== countriesFetchSeq) return;
-				countries = list;
-				isLoading = false;
-				error = null;
-			})
-			.catch((err) => {
-				if (seq !== countriesFetchSeq) return;
-				error = err instanceof Error ? err.message : 'Failed to load countries';
-				console.error('Error loading countries:', err);
-				isLoading = false;
-			});
 	}
 
-	function handleStartGame(event: CustomEvent<{ region?: string; category?: string; [key: string]: any }>) {
-		selectedRegion = event.detail.region ?? '';
-		
-		// Filter countries by region if selected
-		let filteredCountries = countries;
-		if (selectedRegion) {
-			filteredCountries = countries.filter(c => c.region === selectedRegion);
-		}
-
-		if (filteredCountries.length === 0) {
-			error = 'No countries available for selected region';
-			return;
-		}
-
-		// Create new game instance with current locale
-		game = new HangmanGame(filteredCountries, currentLocale);
-		game.newRound();
-		
-		// Update state
-		const state = game.getState();
-		currentWord = state.currentWord;
-		guessedWord = state.guessedWord;
-		guessedLetters = state.guessedLetters;
-		wrongGuesses = state.wrongGuesses;
-		score = state.score;
-		total = state.total;
-		currentCountry = state.country;
+	function show(next: HangmanView) {
+		view = next;
+		queue = [];
 		keyStates = {};
 		showFeedback = false;
-		isCorrect = false;
-		correctAnswer = '';
 		customMessage = '';
-		gameStarted = true;
-		gameFinished = false;
 	}
 
-	// Track previous locale to detect changes
-	let previousLocale = currentLocale;
-	
-	// Restart entire game when locale changes
-	$: if (game && currentLocale && currentLocale !== previousLocale && gameStarted && !gameFinished) {
-		previousLocale = currentLocale;
-		
-		// Filter countries by region if selected
-		let filteredCountries = countries;
-		if (selectedRegion) {
-			filteredCountries = countries.filter(c => c.region === selectedRegion);
-		}
+	// Letters typed quickly wait for their turn.
+	let queue: string[] = [];
 
-		if (filteredCountries.length > 0) {
-			// Create new game instance with current locale (full restart)
-			game = new HangmanGame(filteredCountries, currentLocale);
-			game.newRound();
-			
-			// Reset all game state
-			const state = game.getState();
-			currentWord = state.currentWord;
-			guessedWord = state.guessedWord;
-			guessedLetters = state.guessedLetters;
-			wrongGuesses = state.wrongGuesses;
-			score = 0; // Reset score
-			total = 0; // Reset total
-			currentCountry = state.country;
-			keyStates = {};
-			showFeedback = false;
-			isCorrect = false;
-			correctAnswer = '';
-			customMessage = '';
-			gameStarted = true;
-			gameFinished = false;
-		} else {
-			error = 'No countries available for selected region';
-		}
+	function press(letter: string) {
+		if (screen !== 'play' || showFeedback || keyStates[letter] || queue.includes(letter)) return;
+		queue.push(letter);
+		if (!isLoading) void playNext();
 	}
 
-	function handleKeyPress(event: CustomEvent<{ key: string }>) {
-		if (!game || gameFinished || showFeedback) return;
+	async function playNext() {
+		const letter = queue[0];
+		if (!view || !letter) return;
+		const id = view.sessionId;
+		isLoading = true;
+		error = null;
+		try {
+			const g = await guessHangman(id, letter);
+			if (view?.sessionId !== id) return; // restarted meanwhile
+			view = g;
+			if (!g.repeated) keyStates = { ...keyStates, [letter]: g.hit ? 'correct' : 'incorrect' };
+			queue.shift();
+			if (g.roundOver) endRound(g, g.won);
+		} catch {
+			queue = [];
+			error = t('common.try_again', undefined, L);
+		} finally {
+			isLoading = false;
+		}
+		if (queue.length) void playNext();
+	}
 
-		const letter = event.detail.key;
-		const result = game.makeGuess(letter);
-
-		if (!result.isValidGuess) {
-			if (result.error === 'Letter already guessed') {
-				// Show brief feedback for already guessed (optional - could be a toast)
+	function endRound(g: HangmanView, won: boolean) {
+		queue = [];
+		isCorrect = won;
+		customMessage = won ? g.word : t('game.hangman.game_over', [g.word], L);
+		showFeedback = true;
+		if (won) {
+			triggerConfetti({ particleCount: 50, spread: 60, origin: { x: 0.5, y: 0.4 }, duration: 2500 });
+		}
+		setTimeout(async () => {
+			if (view?.sessionId !== g.sessionId) return;
+			if (g.finished) {
+				showFeedback = false;
+				screen = 'over';
 				return;
 			}
-			return;
-		}
-
-		// Update key states
-		if (result.isInWord) {
-			keyStates[letter] = 'correct';
-		} else {
-			keyStates[letter] = 'incorrect';
-		}
-		keyStates = { ...keyStates }; // Trigger reactivity
-
-		// Update game state
-		guessedWord = result.guessedWord;
-		wrongGuesses = result.wrongGuesses;
-		score = result.score;
-		total = result.total;
-
-		// Check game end
-		if (result.isWon) {
-			isCorrect = true;
-			correctAnswer = '';
-			customMessage = '';
-			showFeedback = true;
-			
-			// Trigger confetti for win
-			triggerConfetti({
-				particleCount: 50,
-				spread: 60,
-				origin: { x: 0.5, y: 0.4 },
-				duration: 2500
-			});
-			
-			setTimeout(() => {
-				showFeedback = false;
-				if (result.isComplete) {
-					gameFinished = true;
-					gameStarted = false;
-				} else {
-					startNewRound();
+			for (let tries = 0; ; tries++) {
+				try {
+					return show(await nextHangman(g.sessionId));
+				} catch {
+					if (tries === 3) break;
+					await new Promise((r) => setTimeout(r, 1500));
 				}
-			}, 2000);
-		} else if (result.isGameOver) {
-			isCorrect = false;
-			// Format the message: "Game Over! The word was: X"
-			const revealedWord = result.revealedWord || currentWord;
-			customMessage = getGameOverText(revealedWord);
-			correctAnswer = '';
-			showFeedback = true;
-			setTimeout(() => {
-				showFeedback = false;
-				if (result.isComplete) {
-					gameFinished = true;
-					gameStarted = false;
-				} else {
-					startNewRound();
-				}
-			}, 2000);
-		}
+			}
+			showFeedback = false;
+			error = t('common.try_again', undefined, L);
+			screen = 'setup';
+		}, 2500);
 	}
 
-	function startNewRound() {
-		if (!game) return;
-		
-		game.newRound();
-		const state = game.getState();
-		currentWord = state.currentWord;
-		guessedWord = state.guessedWord;
-		guessedLetters = state.guessedLetters;
-		wrongGuesses = state.wrongGuesses;
-		currentCountry = state.country;
-		keyStates = {};
-		showFeedback = false;
-		isCorrect = false;
-		correctAnswer = '';
-		customMessage = '';
+	// A real keyboard works too.
+	function handleKeydown(e: KeyboardEvent) {
+		if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return;
+		const keys = layoutLetters(layout);
+		// Й or ئ are keys of their own; only other accents are dropped.
+		const typed = e.key.toUpperCase();
+		const key = keys.includes(typed) ? typed : typed.normalize('NFD')[0];
+		if (keys.includes(key)) press(key);
 	}
-
-	function handlePlayAgain() {
-		gameStarted = false;
-		gameFinished = false;
-		game = null;
-		score = 0;
-		total = 0;
-		keyStates = {};
-		showFeedback = false;
-		isCorrect = false;
-		correctAnswer = '';
-		customMessage = '';
-	}
-
-	// Calculate hangman image opacity/stage based on wrong guesses
-	$: hangmanStage = Math.min(wrongGuesses / maxWrongGuesses, 1);
-	$: displayWord = guessedWord.join(' ');
 </script>
 
+<svelte:window on:keydown={handleKeydown} />
+
 <svelte:head>
-	<title>{hangmanTitle} - Flagged It</title>
-	<meta name="description" content={hangmanDescription} />
+	<title>{t('game.hangman.title', undefined, L)} - Flagged It</title>
+	<meta name="description" content={t('game.hangman.description', undefined, L)} />
 </svelte:head>
 
-{#if isLoading}
-	<div class="min-h-screen flex items-center justify-center">
-		<LoadingSpinner />
-	</div>
-{:else if error}
-	<div class="min-h-screen flex items-center justify-center">
-		<div class="card-game text-center">
-			<p class="text-error text-xl mb-4">{error}</p>
-			<button class="btn-primary" on:click={() => window.location.reload()}>
-				{t('common.retry', undefined, currentLocale) || 'Retry'}
-			</button>
-		</div>
-	</div>
-{:else if !gameStarted && !gameFinished}
-	<GameSetupScreen
-		title={hangmanTitle}
-		emoji="🎯"
-		description={hangmanDescription}
-		{isLoading}
-		{error}
-		showRegionSelector={true}
-		on:start={handleStartGame}
-	/>
-{:else if gameFinished}
-	<div class="min-h-screen py-2 px-4">
-		<div class="max-w-4xl mx-auto">
+<div class="min-h-screen p-4 {screen === 'play' ? '' : 'md:p-8'}">
+	<div class="max-w-4xl mx-auto">
+		{#if screen === 'setup'}
+			<GameSetupScreen
+				title={t('game.hangman.title', undefined, L)}
+				emoji="🎯"
+				description={t('game.hangman.description', undefined, L)}
+				{isLoading}
+				{error}
+				bind:selectedRegion
+				on:start={start}
+			/>
+		{:else if screen === 'over' && view}
 			<GameOverScreen
-				title={t('game.over.title', undefined, currentLocale)}
-				{score}
-				totalRounds={5}
-				excellentMessage={t('game.over.excellent', undefined, currentLocale)}
-				goodMessage={t('game.over.good', undefined, currentLocale)}
-				encourageMessage={t('game.over.encourage', undefined, currentLocale)}
-				on:playAgain={handlePlayAgain}
+				finished={{ game: 'hangman', sessionId: view.sessionId }}
+				score={view.score}
+				totalRounds={ROUNDS}
+				on:playAgain={() => (screen = 'setup')}
 			/>
-		</div>
-	</div>
-{:else}
-	<div class="min-h-screen py-2 px-4">
-		<div class="max-w-4xl mx-auto">
+		{:else if view}
 			<GameHeader
-				score={score}
-				total={5}
-				currentRound={calculateCurrentRound(total, 5)}
-				totalRounds={5}
+				score={view.score}
+				total={view.total}
+				currentRound={calculateCurrentRound(view.roundOver ? view.total - 1 : view.total, ROUNDS)}
+				totalRounds={ROUNDS}
 			/>
 
-			<GameContainer
-				question={guessCountryText}
-				{showFeedback}
-				{isCorrect}
-				{correctAnswer}
-				{customMessage}
-			>
+			<GameContainer question={t('game.hangman.guess_country', undefined, L)} {showFeedback} {isCorrect} {customMessage} {error}>
 				<div slot="content" class="flex flex-col items-center gap-3 mb-2">
-					<!-- Hangman Image -->
-					<div class="hangman-container relative w-48 h-56 md:w-56 md:h-64 flex items-center justify-center">
-						<img 
-							src="/assets/iconography/hangman.svg" 
-							alt="Hangman"
+					<div class="hangman-container relative w-40 h-44 md:w-56 md:h-64 flex items-center justify-center">
+						<img
+							src="/assets/iconography/hangman.svg"
+							alt=""
 							class="hangman-image w-full h-full object-contain"
-							style="opacity: {Math.max(0.1, hangmanStage)}; filter: {wrongGuesses >= maxWrongGuesses ? 'grayscale(100%)' : 'none'};"
+							style="opacity: {Math.max(0.1, view.wrongGuesses / view.maxWrongGuesses)};"
 						/>
-						{#if wrongGuesses >= maxWrongGuesses}
-							<div class="absolute inset-0 flex items-center justify-center">
-								<span class="text-4xl md:text-5xl">💀</span>
-							</div>
-						{/if}
 					</div>
 
-					<!-- Word Display -->
-					<div class="word-display text-center">
-						<div class="text-3xl md:text-4xl font-mono font-bold text-sandy-light mb-2 tracking-wider">
-							{displayWord}
-						</div>
-						{#if currentCountry}
-							<p class="text-text-muted text-xs">
-								{getLettersWordsText(
-									currentWord.replace(/\s/g, '').length,
-									currentWord.split(' ').length,
-									currentWord.split(' ').length === 1 
-										? t('game.hangman.word', undefined, currentLocale)
-										: t('game.hangman.words', undefined, currentLocale)
-								)}
-							</p>
-						{/if}
+					<!-- Words never break in the middle -->
+					<div
+						class="flex flex-wrap justify-center gap-x-6 gap-y-2 text-2xl md:text-4xl font-mono font-bold text-sandy-light"
+						data-testid="word"
+						aria-label={view.mask.join(' ')}
+					>
+						{#each view.mask.join('\u0000').split('\u0000 \u0000') as word}
+							<span class="flex flex-wrap justify-center gap-1 md:gap-2">
+								{#each word.split('\u0000') as c}<span class="min-w-[0.7em] text-center">{c}</span>{/each}
+							</span>
+						{/each}
 					</div>
 
-					<!-- Wrong Guesses Counter -->
-					<div class="wrong-guesses text-center">
-						<p class="text-text-muted text-xs">
-							{getWrongGuessesText(wrongGuesses, maxWrongGuesses)}
-						</p>
-					</div>
+					<p class="text-text-muted m-0" aria-live="polite">
+						{t('game.hangman.wrong_guesses', [view.wrongGuesses, view.maxWrongGuesses], L)}
+					</p>
 				</div>
 
-				<!-- Keyboard -->
-				<div slot="answers" class="keyboard-container mt-2">
-					<Keyboard
-						layout={keyboardLayout}
-						{keyStates}
-						disabled={gameFinished || wrongGuesses >= maxWrongGuesses || showFeedback}
-						on:keypress={handleKeyPress}
-					/>
+				<div slot="answers" class="mt-2 -mx-6 sm:mx-0">
+					<Keyboard {layout} {keyStates} disabled={showFeedback} on:keypress={(e) => press(e.detail.key)} />
 				</div>
 			</GameContainer>
-		</div>
+		{/if}
 	</div>
-{/if}
+</div>
 
 <style>
-	.hangman-container {
-		min-height: 200px;
-	}
-
 	.hangman-image {
 		filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.3));
 		transition: opacity 0.3s ease;
-	}
-
-	.word-display {
-		min-height: 60px;
 	}
 </style>

@@ -181,7 +181,7 @@ func questionView(q *Question, code string, round int, locale string, l Lookup) 
 		switch q.Kind {
 		case KindCapital:
 			if c, ok := l.Country(id); ok && len(c.Capital) > 0 {
-				o.Label = c.Capital[0]
+				o.Label = c.TranslatedCapital(locale)
 			}
 		case KindCompare:
 			o.FlagURL = flagURL(id)
@@ -203,7 +203,7 @@ func revealView(q *Question, locale string, l Lookup) *RevealView {
 		rv.AnswerLabel = countryName(l, q.Answer, locale)
 		if q.Kind == KindCapital {
 			if c, ok := l.Country(q.Answer); ok && len(c.Capital) > 0 {
-				rv.AnswerLabel = c.Capital[0]
+				rv.AnswerLabel = c.TranslatedCapital(locale)
 			}
 		}
 	}

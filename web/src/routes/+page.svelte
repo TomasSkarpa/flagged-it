@@ -1,6 +1,18 @@
 <script lang="ts">
 	import { t } from '$lib/translations';
 	import { locale } from '$lib/stores/locale';
+	import { onMount } from 'svelte';
+	import { player } from '$lib/stores/player';
+	import type { GameId } from '$lib/api/scores';
+
+	onMount(() => {
+		player.refresh().catch(() => {
+			// Offline: keep the last known numbers.
+		});
+	});
+
+	$: me = $player?.player;
+	$: best = (id: string) => me?.games[id as GameId]?.best ?? 0;
 	
 	// Reactive translations - will update when locale changes
 	// Reference $locale to ensure reactivity
@@ -115,7 +127,7 @@
 	
 	<div class="max-w-6xl mx-auto relative z-10">
 		<!-- Hero Section -->
-		<header class="text-center mb-16">
+		<header class="text-center mb-8">
 			<h1 class="text-5xl md:text-7xl font-bold mb-4">
 				<span class="mr-2 emoji-blue" aria-hidden="true">🌍</span>
 				<span class="gradient-text">{heroTitle || 'Flagged It'}</span>
@@ -132,6 +144,31 @@
 			{/if}
 		</header>
 		
+		<!-- Leaderboard -->
+		<a
+			href="/scoreboard"
+			class="card-game !p-5 mb-8 flex items-center gap-4 no-underline transition-all duration-300 hover:shadow-glow !border-warning/50"
+			data-testid="home-leaderboard"
+		>
+			<span class="text-4xl leading-none" aria-hidden="true">{me ? me.avatar : '🏆'}</span>
+			<span class="flex-1 min-w-0">
+				{#if me}
+					<strong class="block text-xl text-sandy-light leading-tight"><bdi>{me.name}</bdi></strong>
+					<span class="text-text-muted">
+						{#if me.weekRank}
+							{t('score.rank_week', { Rank: me.weekRank }, currentLocale)} · ⭐ {me.weekPoints}{#if me.streak > 1}&nbsp;· 🔥 {me.streak}{/if}
+						{:else}
+							{t('score.start_week', undefined, currentLocale)}
+						{/if}
+					</span>
+				{:else}
+					<strong class="block text-xl text-sandy-light leading-tight">{t('home.leaderboard.title', undefined, currentLocale)}</strong>
+					<span class="text-text-muted">{t('home.leaderboard.description', undefined, currentLocale)}</span>
+				{/if}
+			</span>
+			<span class="text-2xl text-sandy-light rtl:rotate-180" aria-hidden="true">→</span>
+		</a>
+
 		<!-- Games Grid -->
 		<div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-12">
 			{#each games as game}
@@ -152,6 +189,9 @@
 								<span class="inline-block px-4 py-2 bg-primary/20 border border-primary rounded-lg text-primary font-semibold">
 									{playNow}
 								</span>
+								{#if best(game.id)}
+									<span class="inline-block ml-2 text-text-muted whitespace-nowrap">⭐ {t('home.game.best', { Points: best(game.id) }, currentLocale)}</span>
+								{/if}
 							</div>
 						</div>
 					</a>

@@ -9,17 +9,14 @@ import (
 )
 
 func SetupRoutes() {
-	flagHandler := &FlagGameHandler{}
-	shapeHandler := &ShapeGameHandler{}
-	capitalHandler := &CapitalGameHandler{}
 	higherLowerHandler := &HigherLowerHandler{}
 	worldleHandler := &WorldleGameHandler{}
 	factsHandler := &FactsGameHandler{}
 	flagColorHandler := &FlagColorGameHandler{}
 	debugHandler := &DebugHandler{}
 
-	// Rate limiter: 100 requests per minute, burst of 20
-	rateLimiter := NewRateLimiter(600*time.Millisecond, 20) // ~100 requests per minute
+	// Per IP. A whole class shares one school IP, so this is generous.
+	rateLimiter := NewRateLimiter(25*time.Millisecond, 300)
 	rateLimitMiddleware := RateLimitMiddleware(rateLimiter)
 
 	// CORS middleware - handles preflight and actual requests
@@ -109,23 +106,18 @@ func SetupRoutes() {
 		return LoggingMiddleware(corsMiddleware(rateLimitMiddleware(next)))
 	}
 
-	// Flag game routes
-	http.HandleFunc("/api/game/flag/start", combinedMiddleware(serialize(&flagGameLock, flagHandler.StartGame)))
-	http.HandleFunc("/api/game/flag/question", combinedMiddleware(serialize(&flagGameLock, flagHandler.GetQuestion)))
-	http.HandleFunc("/api/game/flag/answer", combinedMiddleware(serialize(&flagGameLock, flagHandler.SubmitAnswer)))
-	http.HandleFunc("/api/game/flag/score", combinedMiddleware(serialize(&flagGameLock, flagHandler.GetScore)))
+	// Flag, shape and capital games
+	for name, g := range map[string]*choiceGame{"flag": flagGame, "shape": shapeGame, "capital": capitalGame} {
+		http.HandleFunc("/api/game/"+name+"/start", combinedMiddleware(serialize(g.mu, g.Start)))
+		http.HandleFunc("/api/game/"+name+"/question", combinedMiddleware(serialize(g.mu, g.Question)))
+		http.HandleFunc("/api/game/"+name+"/answer", combinedMiddleware(serialize(g.mu, g.Answer)))
+		http.HandleFunc("/api/game/"+name+"/score", combinedMiddleware(serialize(g.mu, g.GetScore)))
+	}
 
-	// Shape game routes
-	http.HandleFunc("/api/game/shape/start", combinedMiddleware(serialize(&shapeGameLock, shapeHandler.StartGame)))
-	http.HandleFunc("/api/game/shape/question", combinedMiddleware(serialize(&shapeGameLock, shapeHandler.GetQuestion)))
-	http.HandleFunc("/api/game/shape/answer", combinedMiddleware(serialize(&shapeGameLock, shapeHandler.SubmitAnswer)))
-	http.HandleFunc("/api/game/shape/score", combinedMiddleware(serialize(&shapeGameLock, shapeHandler.GetScore)))
-
-	// Capital game routes
-	http.HandleFunc("/api/game/capital/start", combinedMiddleware(serialize(&capitalGameLock, capitalHandler.StartGame)))
-	http.HandleFunc("/api/game/capital/question", combinedMiddleware(serialize(&capitalGameLock, capitalHandler.GetQuestion)))
-	http.HandleFunc("/api/game/capital/answer", combinedMiddleware(serialize(&capitalGameLock, capitalHandler.SubmitAnswer)))
-	http.HandleFunc("/api/game/capital/score", combinedMiddleware(serialize(&capitalGameLock, capitalHandler.GetScore)))
+	// Hangman routes
+	http.HandleFunc("/api/game/hangman/start", combinedMiddleware(serialize(&hangmanGameLock, hangmanStart)))
+	http.HandleFunc("/api/game/hangman/guess", combinedMiddleware(serialize(&hangmanGameLock, hangmanGuess)))
+	http.HandleFunc("/api/game/hangman/next", combinedMiddleware(serialize(&hangmanGameLock, hangmanNext)))
 
 	// Higher/Lower game routes
 	http.HandleFunc("/api/game/higherlower/start", combinedMiddleware(serialize(&higherLowerGameLock, higherLowerHandler.StartGame)))
@@ -135,6 +127,7 @@ func SetupRoutes() {
 	// Worldle game routes
 	http.HandleFunc("/api/game/worldle/start", combinedMiddleware(serialize(&worldleGameLock, worldleHandler.StartGame)))
 	http.HandleFunc("/api/game/worldle/guess", combinedMiddleware(serialize(&worldleGameLock, worldleHandler.SubmitGuess)))
+	http.HandleFunc("/api/game/worldle/giveup", combinedMiddleware(serialize(&worldleGameLock, worldleHandler.GiveUp)))
 	http.HandleFunc("/api/game/worldle/state", combinedMiddleware(serialize(&worldleGameLock, worldleHandler.GetState)))
 
 	// Facts game routes
@@ -166,6 +159,9 @@ func SetupRoutes() {
 
 	// Multiplayer rooms and challenges
 	setupPartyRoutes(corsMiddleware)
+
+	// Players, points and the leaderboard
+	setupScoreRoutes(combinedMiddleware)
 
 	startSessionSweeper()
 

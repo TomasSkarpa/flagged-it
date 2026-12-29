@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"flagged-it/internal/data/models"
+	"flagged-it/internal/datadir"
 )
 
 // fakeSource returns flag rounds: answer is always "AA", options AA..DD.
@@ -128,8 +129,12 @@ func TestLiveGameHappyPath(t *testing.T) {
 
 	// Play again keeps players, resets scores.
 	qs, _ := h.NewQuestions(r)
+	before, _ := r.Result(host)
 	if err := r.Again(host, qs, c.now()); err != nil {
 		t.Fatal(err)
+	}
+	if after, ok := r.Result(host); !ok || after != before {
+		t.Errorf("the finished game can't be saved any more: %+v", after)
 	}
 	if r.Phase != PhaseLobby || host.Score != 0 || len(r.Players) != 2 {
 		t.Fatal("again did not reset")
@@ -276,7 +281,7 @@ func TestSweepDropsIdleLiveRooms(t *testing.T) {
 }
 
 func TestChallengesSurviveRestart(t *testing.T) {
-	t.Setenv(persistDirEnv, t.TempDir())
+	t.Setenv(datadir.Env, t.TempDir())
 	h, c := newTestHub(KindFlag)
 	h.UsePersistence()
 	r, a, _ := h.Create(ModeChallenge, "flag", "", "Ana")

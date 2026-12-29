@@ -1,25 +1,5 @@
-<script lang="ts">
-	import { createEventDispatcher } from 'svelte';
-	import { locale } from '$lib/stores/locale';
-	import { getKeyboardLayoutForLocale } from '$lib/utils/keyboardLayout';
-
-	import type { KeyboardLayout, KeyState } from './keyboardTypes';
-	
-	// Re-export types for use in other components
-	export type { KeyboardLayout, KeyState };
-
-	export let layout: KeyboardLayout | null = null; // null = auto-detect from locale
-	export let keyStates: Record<string, KeyState> = {};
-	export let disabled: boolean = false;
-	
-	// Auto-detect layout from locale if not explicitly set
-	// Ensure we always have a valid layout, fallback to 'english' if locale is unavailable
-	let effectiveLayout: KeyboardLayout = 'english';
-	$: effectiveLayout = layout || (typeof $locale !== 'undefined' && $locale ? getKeyboardLayoutForLocale($locale) : 'english');
-
-	const dispatch = createEventDispatcher<{
-		keypress: { key: string };
-	}>();
+<script context="module" lang="ts">
+	import type { KeyboardLayout } from './keyboardTypes';
 
 	// Keyboard layouts with offset info (true means offset second row like QWERTY)
 	const layouts: Record<KeyboardLayout, { rows: string[][]; offset?: boolean }> = {
@@ -152,13 +132,10 @@
 			offset: false
 		},
 		greek: {
-			// Greek keyboard layout - includes both uppercase and lowercase
-			// Note: σ (sigma) and ς (final sigma) are both included as they're different forms
 			rows: [
 				['Α', 'Β', 'Γ', 'Δ', 'Ε', 'Ζ', 'Η', 'Θ', 'Ι', 'Κ', 'Λ', 'Μ'],
 				['Ν', 'Ξ', 'Ο', 'Π', 'Ρ', 'Σ', 'Τ', 'Υ', 'Φ', 'Χ', 'Ψ'],
-				['Ω', 'α', 'β', 'γ', 'δ', 'ε', 'ζ', 'η', 'θ', 'ι', 'κ', 'λ', 'μ'],
-				['ν', 'ξ', 'ο', 'π', 'ρ', 'σ', 'ς', 'τ', 'υ', 'φ', 'χ', 'ψ', 'ω']
+				['Ω']
 			],
 			offset: false
 		},
@@ -172,6 +149,32 @@
 			offset: false
 		}
 	};
+
+	/** The letters a layout can type, as one string. */
+	export function layoutLetters(layout: KeyboardLayout): string {
+		return layouts[layout].rows.flat().join('');
+	}
+</script>
+
+<script lang="ts">
+	import { createEventDispatcher } from 'svelte';
+	import { locale } from '$lib/stores/locale';
+	import { getKeyboardLayoutForLocale } from '$lib/utils/keyboardLayout';
+
+	import type { KeyState } from './keyboardTypes';
+
+	export let layout: KeyboardLayout | null = null; // null = auto-detect from locale
+	export let keyStates: Record<string, KeyState> = {};
+	export let disabled: boolean = false;
+	
+	// Auto-detect layout from locale if not explicitly set
+	// Ensure we always have a valid layout, fallback to 'english' if locale is unavailable
+	let effectiveLayout: KeyboardLayout = 'english';
+	$: effectiveLayout = layout || (typeof $locale !== 'undefined' && $locale ? getKeyboardLayoutForLocale($locale) : 'english');
+
+	const dispatch = createEventDispatcher<{
+		keypress: { key: string };
+	}>();
 
 	function handleKeyClick(key: string) {
 		if (disabled || keyStates[key] === 'disabled') {
@@ -331,17 +334,41 @@
 		border-color: rgba(0, 0, 0, 0.08) !important;
 	}
 
-	/* Responsive adjustments */
+	/* Phones: a row stays on one line and the keys share its width. */
 	@media (max-width: 640px) {
-		.key {
-			min-width: 1.875rem;
-			height: 2.25rem;
-			padding: 0.25rem 0.375rem;
-			font-size: 0.6875rem;
+		.keyboard {
+			padding: 0.5rem 0.25rem;
+		}
+
+		.key,
+		.keyboard[dir="rtl"] .key,
+		.keyboard-large-keys .key {
+			flex: 1 1 0;
+			min-width: 0;
+			max-width: 2.75rem;
+			height: 2.75rem;
+			padding: 0;
+			font-size: 0.9375rem;
 		}
 
 		.keyboard-row {
-			gap: 0.25rem;
+			flex-wrap: nowrap;
+			gap: 0.1875rem;
+		}
+
+		/* Too many keys for one line */
+		.keyboard-row:has(button:nth-child(13)) {
+			flex-wrap: wrap;
+		}
+
+		.keyboard-row:has(button:nth-child(13)) .key {
+			flex: 0 0 2rem;
+		}
+
+		.keyboard-row-offset,
+		.keyboard[dir="rtl"] .keyboard-row-offset {
+			margin-left: 0;
+			margin-right: 0;
 		}
 	}
 

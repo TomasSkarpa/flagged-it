@@ -704,12 +704,8 @@
     "_context": "Main page title for the scoreboard page showing game history and statistics."
   },
   "scoreboard.description": {
-    "value": "Track your progress and compete with others!",
-    "_context": "Description text explaining the purpose of the scoreboard page."
-  },
-  "scoreboard.coming_soon": {
-    "value": "Coming Soon",
-    "_context": "Placeholder message displayed on scoreboard page if the feature is not yet fully implemented."
+    "value": "Play games, collect points and climb up!",
+    "_context": "Subtitle of the leaderboard page. Simple words for kids aged 10-15."
   },
   "debug.hub.document_title": {
     "value": "Debug - Flagged It",
@@ -1050,5 +1046,317 @@
   "party.error.generic": {
     "value": "Something went wrong. Please try again.",
     "_context": "Multiplayer page (play with friends). Generic error on the multiplayer page."
+  },
+  "common.try_again": {
+    "value": "Something went wrong. Please try again.",
+    "_context": "Friendly error when the server does not answer or the game was interrupted. Shown to kids aged 10-15."
+  },
+  "scoreboard.join": {
+    "value": "Join the leaderboard",
+    "_context": "Heading above nickname suggestions for a visitor without a profile."
+  },
+  "scoreboard.period": {
+    "value": "Time period",
+    "_context": "Screen reader label for the This week / All time switch."
+  },
+  "scoreboard.week": {
+    "value": "This week",
+    "_context": "Leaderboard tab: points from the current week."
+  },
+  "scoreboard.all_time": {
+    "value": "All time",
+    "_context": "Leaderboard tab: all points ever collected."
+  },
+  "scoreboard.game": {
+    "value": "Game",
+    "_context": "Screen reader label for the game filter."
+  },
+  "scoreboard.all_games": {
+    "value": "All games",
+    "_context": "First option of the game filter on the leaderboard."
+  },
+  "scoreboard.you": {
+    "value": "you",
+    "_context": "Marks the player's own row on the leaderboard, in brackets."
+  },
+  "scoreboard.empty": {
+    "value": "Nobody is here yet. Be the first!",
+    "_context": "Shown when the leaderboard has no players."
+  },
+  "scoreboard.play": {
+    "value": "Play a game",
+    "_context": "Button that leads to a game from an empty leaderboard."
+  },
+  "scoreboard.show_more": {
+    "value": "Show more",
+    "_context": "Button that shows more leaderboard rows."
+  },
+  "scoreboard.show_less": {
+    "value": "Show less",
+    "_context": "Button that hides the extra leaderboard rows."
+  },
+  "scoreboard.resets": {
+    "value": "New race starts on Monday. Days left: {{.Days}}",
+    "_context": "Below the weekly leaderboard. {{.Days}} is a number of days; keep it after a colon so no plural form is needed."
+  },
+  "scoreboard.how.title": {
+    "value": "How do I get points?",
+    "_context": "Heading of a fold-out list that explains points."
+  },
+  "scoreboard.how.choice": {
+    "value": "10 points for each right answer. 15 if you type it yourself.",
+    "_context": "How flag, shape and capital games give points."
+  },
+  "scoreboard.how.flag_color": {
+    "value": "Up to 100 points. The closer the color, the more you get. Hard mode gives half extra.",
+    "_context": "How the flag color game gives points."
+  },
+  "scoreboard.how.higher_lower": {
+    "value": "10 points for each right answer in a row, up to 200.",
+    "_context": "How the higher or lower game gives points."
+  },
+  "scoreboard.how.rounds": {
+    "value": "20 points for each country you guess.",
+    "_context": "How hangman and the facts game give points."
+  },
+  "scoreboard.how.worldle": {
+    "value": "100 points on the first try. Each extra guess takes 10 away.",
+    "_context": "How the country guessing game gives points."
+  },
+  "scoreboard.how.party": {
+    "value": "Up to 100 points. Answer right and fast.",
+    "_context": "How the multiplayer game gives points."
+  },
+  "score.points": {
+    "value": "points",
+    "_context": "Follows a number, for example +80 points."
+  },
+  "score.new_best": {
+    "value": "Your new best!",
+    "_context": "Shown after a game when the player beat their own best."
+  },
+  "score.rank_week": {
+    "value": "You are number {{.Rank}} this week",
+    "_context": "Player's rank on the weekly leaderboard. {{.Rank}} is a number."
+  },
+  "score.to_next": {
+    "value": "+{{.Points}} more and you move up!",
+    "_context": "Points the player needs to pass the next player. {{.Points}} is a number."
+  },
+  "score.leading": {
+    "value": "You are in the lead!",
+    "_context": "Shown to the player in first place this week."
+  },
+  "score.start_week": {
+    "value": "Play a game and join this week's race!",
+    "_context": "Shown to a player without points this week."
+  },
+  "score.new_badge": {
+    "value": "New badge: {{.Badge}}",
+    "_context": "Shown after a game. {{.Badge}} is the name of the badge."
+  },
+  "score.open_board": {
+    "value": "See the leaderboard",
+    "_context": "Link to the leaderboard after a game."
+  },
+  "score.save": {
+    "value": "Save my points",
+    "_context": "Button for a visitor without a profile; opens nickname choices."
+  },
+  "score.save_hint": {
+    "value": "Pick a nickname and join the leaderboard.",
+    "_context": "Explains the Save my points button."
+  },
+  "score.retry": {
+    "value": "Try again",
+    "_context": "Button that repeats a failed action."
+  },
+  "score.nick.title": {
+    "value": "Pick your nickname",
+    "_context": "Above a grid of ready-made nicknames such as Turbo Panda."
+  },
+  "score.nick.more": {
+    "value": "Show other names",
+    "_context": "Button that loads other nickname suggestions."
+  },
+  "score.nick.privacy": {
+    "value": "No email, no real name. Your profile lives in this browser.",
+    "_context": "Privacy note for kids and parents under the nickname choices."
+  },
+  "score.nick.change": {
+    "value": "Change nickname",
+    "_context": "Label of the pencil button on the player's card."
+  },
+  "score.delete": {
+    "value": "Delete my profile",
+    "_context": "Link that starts deleting the player's profile."
+  },
+  "score.delete.confirm": {
+    "value": "Delete your nickname, points and badges? This can't be undone.",
+    "_context": "Question before a profile is deleted."
+  },
+  "score.delete.yes": {
+    "value": "Yes, delete",
+    "_context": "Confirms deleting the profile."
+  },
+  "score.delete.no": {
+    "value": "Keep it",
+    "_context": "Cancels deleting the profile."
+  },
+  "score.stat.rank": {
+    "value": "place this week",
+    "_context": "Label under the player's rank number."
+  },
+  "score.stat.week_points": {
+    "value": "points this week",
+    "_context": "Label under the player's weekly points."
+  },
+  "score.stat.streak": {
+    "value": "days in a row",
+    "_context": "Label under the number of days in a row the player has played."
+  },
+  "score.badges": {
+    "value": "Badges",
+    "_context": "Heading above the player's badges; followed by a count such as 3/8."
+  },
+  "score.badges.hint": {
+    "value": "Tap a badge to see how to get it.",
+    "_context": "Hint under the badges."
+  },
+  "score.error.network": {
+    "value": "That didn't work. Check your internet and try again.",
+    "_context": "Shown when saving points or loading the leaderboard failed."
+  },
+  "score.error.slow_down": {
+    "value": "Too many new players at once. Try again in a moment.",
+    "_context": "Shown when many profiles are being created from one network."
+  },
+  "score.error.daily_limit": {
+    "value": "Wow, that's a lot of games today! Points will count again tomorrow.",
+    "_context": "Shown when a player reached the daily limit of saved games."
+  },
+  "score.error.claimed": {
+    "value": "These points were already saved.",
+    "_context": "Shown when the same game was already saved by another profile."
+  },
+  "score.error.no_game": {
+    "value": "This game is too old, its points can't be saved.",
+    "_context": "Shown when the server no longer remembers the finished game."
+  },
+  "score.error.too_fast": {
+    "value": "That was very fast! Wait a moment and try again.",
+    "_context": "Shown when a game ended faster than a person can play."
+  },
+  "badge.first_game": {
+    "value": "First game",
+    "_context": "Badge name."
+  },
+  "badge.first_game.how": {
+    "value": "Finish your first game.",
+    "_context": "How to get the First game badge."
+  },
+  "badge.perfect": {
+    "value": "No mistakes",
+    "_context": "Badge name."
+  },
+  "badge.perfect.how": {
+    "value": "Get everything right in one game.",
+    "_context": "How to get the No mistakes badge."
+  },
+  "badge.explorer": {
+    "value": "Explorer",
+    "_context": "Badge name."
+  },
+  "badge.explorer.how": {
+    "value": "Play 5 different games.",
+    "_context": "How to get the Explorer badge."
+  },
+  "badge.friends": {
+    "value": "With friends",
+    "_context": "Badge name."
+  },
+  "badge.friends.how": {
+    "value": "Finish a game with friends.",
+    "_context": "How to get the With friends badge."
+  },
+  "badge.streak_3": {
+    "value": "3 days in a row",
+    "_context": "Badge name."
+  },
+  "badge.streak_3.how": {
+    "value": "Play 3 days in a row.",
+    "_context": "How to get the 3 days in a row badge."
+  },
+  "badge.streak_7": {
+    "value": "A whole week",
+    "_context": "Badge name."
+  },
+  "badge.streak_7.how": {
+    "value": "Play 7 days in a row.",
+    "_context": "How to get the A whole week badge."
+  },
+  "badge.points_500": {
+    "value": "500 points",
+    "_context": "Badge name."
+  },
+  "badge.points_500.how": {
+    "value": "Collect 500 points.",
+    "_context": "How to get the 500 points badge."
+  },
+  "badge.points_2000": {
+    "value": "2000 points",
+    "_context": "Badge name."
+  },
+  "badge.points_2000.how": {
+    "value": "Collect 2000 points.",
+    "_context": "How to get the 2000 points badge."
+  },
+  "home.leaderboard.title": {
+    "value": "Collect points and climb the leaderboard",
+    "_context": "Banner on the home page that leads to the leaderboard."
+  },
+  "home.leaderboard.description": {
+    "value": "Every game counts. A new race starts every Monday.",
+    "_context": "Text under the leaderboard banner on the home page."
+  },
+  "home.game.best": {
+    "value": "Best: {{.Points}}",
+    "_context": "Player's best points in this game, on the game card."
+  },
+  "game.worldle.give_up": {
+    "value": "I give up",
+    "_context": "Button that ends the country guessing game and shows the answer."
+  },
+  "game.worldle.gave_up": {
+    "value": "It was {{.Country}}",
+    "_context": "Title after giving up. {{.Country}} is a country name."
+  },
+  "game.worldle.guesses": {
+    "value": "Number of guesses: {{.Count}}",
+    "_context": "Shown after the country was guessed."
+  },
+  "game.worldle.repeated": {
+    "value": "You already tried this country.",
+    "_context": "Shown when the same country is guessed twice."
+  },
+  "game.higher_lower.people": {
+    "value": "people",
+    "_context": "Unit under a population number."
+  },
+  "game.facts.english_only": {
+    "value": "The facts are in English only.",
+    "_context": "Note under a fact when the page is in another language."
+  },
+  "score.zero": {
+    "value": "No points this time. Try again!",
+    "_context": "Shown after a game that gave no points."
+  },
+  "game.worldle.how": {
+    "value": "Which country am I thinking of? Guess any country and you get clues.",
+    "_context": "Instruction above the input in the country guessing game."
+  },
+  "game.worldle.clues": {
+    "value": "▲ it has more, ▼ it has less. Yellow and orange are close.",
+    "_context": "Explains the arrows and colors of the clues. 'It' is the secret country."
   }
 }

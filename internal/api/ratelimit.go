@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 )
@@ -85,16 +86,17 @@ func (rl *RateLimiter) Allow(ip string) bool {
 	tokensToAdd := int(elapsed / rl.rate)
 	if tokensToAdd > 0 {
 		v.tokens += tokensToAdd
-		if v.tokens > rl.burst {
+		// Keep the leftover time, or steady traffic would never earn a token.
+		v.lastSeen = v.lastSeen.Add(time.Duration(tokensToAdd) * rl.rate)
+		if v.tokens >= rl.burst {
 			v.tokens = rl.burst
+			v.lastSeen = now
 		}
-		v.lastSeen = now
 	}
 
 	// Check if we have tokens available
 	if v.tokens > 0 {
 		v.tokens--
-		v.lastSeen = now
 		return true
 	}
 
@@ -106,8 +108,8 @@ func getIP(r *http.Request) string {
 	// Check X-Forwarded-For header (for proxies/load balancers)
 	forwarded := r.Header.Get("X-Forwarded-For")
 	if forwarded != "" {
-		// X-Forwarded-For can contain multiple IPs, take the first one
-		return forwarded
+		// Our proxy adds the last one; anything before it can be made up.
+		return strings.TrimSpace(forwarded[strings.LastIndex(forwarded, ",")+1:])
 	}
 
 	// Check X-Real-IP header

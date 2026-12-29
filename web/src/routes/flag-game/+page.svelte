@@ -13,7 +13,7 @@
 	import type { Country } from '$lib/types';
 	import { t } from '$lib/translations';
 	import { locale } from '$lib/stores/locale';
-	import { getCountryNameForLocale, findCountryByName } from '$lib/utils/countryNames';
+	import { getCountryNameForLocale } from '$lib/utils/countryNames';
 	import { calculateCurrentRound } from '$lib/utils/gameUtils';
 	import { fetchCountriesListForLocale } from '$lib/utils/countriesLoader';
 	import { browser } from '$app/environment';
@@ -89,7 +89,7 @@
 			});
 	}
 
-	async function handleStartGame(event: CustomEvent<{ region?: string; roundCount?: number }>) {
+	async function handleStartGame(event: CustomEvent<{ region?: string }>) {
 		isLoading = true;
 		error = null;
 		gameFinished = false;
@@ -97,18 +97,15 @@
 		total = 0;
 		selectedRegion = event.detail.region || '';
 		flagImageLoaded = false;
-		const opts = event.detail.roundCount != null && event.detail.roundCount > 0
-			? { roundCount: event.detail.roundCount }
-			: undefined;
 		try {
-			const result = await startGame(selectedRegion || '', opts);
+			const result = await startGame(selectedRegion || '', { typed: usesTextInput(difficultyMode) });
 			sessionId = result.sessionId;
 			currentQuestion = result.question;
 			gameStarted = true;
 			selectedAnswer = null;
 			showFeedback = false;
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to start game';
+			error = t('common.try_again', undefined, currentLocale);
 			console.error('Start game error:', err);
 		} finally {
 			isLoading = false;
@@ -143,7 +140,7 @@
 				}
 			}, 2000);
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to submit answer';
+			error = t('common.try_again', undefined, currentLocale);
 			console.error('Submit answer error:', err);
 		} finally {
 			isLoading = false;
@@ -171,7 +168,7 @@
 				}, 0);
 			}
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to load question';
+			error = t('common.try_again', undefined, currentLocale);
 			console.error('Load question error:', err);
 		} finally {
 			isLoading = false;
@@ -218,19 +215,13 @@
 		error = null;
 
 		try {
-			// Find country by name using reusable utility
-			const matchedCountry = findCountryByName(allCountries, countryName, currentLocale);
-
-			if (!matchedCountry) {
-				error = t('game.guessing.not_found', undefined, currentLocale) || 'Country not found';
-				isLoading = false;
-				setTimeout(() => {
-					guessInputElement?.focus();
-				}, 0);
+			// The server finds the country; it knows everyday names too.
+			const result = await submitAnswer(sessionId, currentQuestion.questionId, countryName);
+			if (result.unknown) {
+				error = t('game.guessing.not_found', undefined, currentLocale);
+				setTimeout(() => guessInputElement?.focus(), 0);
 				return;
 			}
-
-			const result = await submitAnswer(sessionId, currentQuestion.questionId, matchedCountry.cca2);
 			isCorrect = result.correct;
 			const correctCountry = allCountries.find(c => c.cca2 === result.correctCca2);
 			correctAnswer = correctCountry ? getCountryNameForLocale(correctCountry) : result.correctName;
@@ -249,7 +240,7 @@
 				}
 			}, 2000);
 		} catch (err) {
-			error = err instanceof Error ? err.message : 'Failed to submit answer';
+			error = t('common.try_again', undefined, currentLocale);
 			console.error('Submit answer error:', err);
 		} finally {
 			isLoading = false;
@@ -276,7 +267,6 @@
 		selectedAnswer = null;
 		showFeedback = false;
 		guessInput = '';
-		difficultyMode = 'regular'; // Reset to default
 	}
 </script>
 
@@ -309,6 +299,7 @@
 			</GameSetupScreen>
 		{:else if gameFinished}
 			<GameOverScreen
+				finished={sessionId ? { game: 'flag', sessionId } : null}
 				{score}
 				{totalRounds}
 				excellentMessage={excellentMessage}
@@ -318,7 +309,7 @@
 			<GameHeader
 				{score}
 				{total}
-				currentRound={calculateCurrentRound(total, totalRounds)}
+				currentRound={calculateCurrentRound(showFeedback ? total - 1 : total, totalRounds)}
 				{totalRounds}
 			/>
 			
@@ -383,7 +374,7 @@
 		{:else if isLoading}
 			<div class="flex flex-col items-center justify-center py-20">
 				<LoadingSpinner />
-				<p class="mt-4 text-text-muted">Loading...</p>
+				<p class="mt-4 text-text-muted">{t('common.loading', undefined, currentLocale)}</p>
 			</div>
 		{/if}
 	</div>

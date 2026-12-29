@@ -13,9 +13,10 @@ import (
 // Run with -race to check the per-game locks.
 func TestParallelStartsDoNotRace(t *testing.T) {
 	starts := []http.HandlerFunc{
-		serialize(&flagGameLock, (&FlagGameHandler{}).StartGame),
-		serialize(&shapeGameLock, (&ShapeGameHandler{}).StartGame),
-		serialize(&capitalGameLock, (&CapitalGameHandler{}).StartGame),
+		serialize(&flagGameLock, flagGame.Start),
+		serialize(&shapeGameLock, shapeGame.Start),
+		serialize(&capitalGameLock, capitalGame.Start),
+		serialize(&hangmanGameLock, hangmanStart),
 		serialize(&higherLowerGameLock, (&HigherLowerHandler{}).StartGame),
 		serialize(&worldleGameLock, (&WorldleGameHandler{}).StartGame),
 		serialize(&factsGameLock, (&FactsGameHandler{}).StartGame),
@@ -46,19 +47,19 @@ func TestParallelStartsDoNotRace(t *testing.T) {
 
 func TestSweepRemovesOnlyOldSessions(t *testing.T) {
 	flagGameLock.Lock()
-	sessions["old"] = &GameSession{SessionID: "old", CreatedAt: time.Now().Add(-3 * time.Hour)}
-	sessions["new"] = &GameSession{SessionID: "new", CreatedAt: time.Now()}
+	flagGame.sessions["old"] = &ChoiceSession{SessionID: "old", CreatedAt: time.Now().Add(-3 * time.Hour)}
+	flagGame.sessions["new"] = &ChoiceSession{SessionID: "new", CreatedAt: time.Now()}
 	flagGameLock.Unlock()
 
 	sweepSessions(time.Now())
 
 	flagGameLock.Lock()
 	defer flagGameLock.Unlock()
-	if _, ok := sessions["old"]; ok {
+	if _, ok := flagGame.sessions["old"]; ok {
 		t.Error("old session was not removed")
 	}
-	if _, ok := sessions["new"]; !ok {
+	if _, ok := flagGame.sessions["new"]; !ok {
 		t.Error("new session was removed")
 	}
-	delete(sessions, "new")
+	delete(flagGame.sessions, "new")
 }

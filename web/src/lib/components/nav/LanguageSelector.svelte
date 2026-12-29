@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '$lib/translations';
 	import { locale } from '$lib/stores/locale';
 	import { activeDropdown, toggleDropdown as toggleDropdownStore, closeDropdown } from '$lib/stores/dropdown';
 	
@@ -72,7 +73,7 @@
 	<button 
 		class="language-btn"
 		on:click|stopPropagation={toggleDropdown}
-		aria-label="Select language"
+		aria-label={t('nav.select_language', undefined, $locale)}
 		aria-expanded={isOpen}
 	>
 		<span class="flag">{languageFlags[$locale] || '🌐'}</span>
@@ -96,7 +97,7 @@
 	
 	{#if isOpen}
 		<div class="dropdown">
-			<div class="dropdown-header">Select Language</div>
+			<div class="dropdown-header">{t('nav.select_language', undefined, $locale)}</div>
 			<div class="dropdown-list">
 				{#each languages as lang}
 					<button

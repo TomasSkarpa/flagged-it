@@ -1343,10 +1343,6 @@
     "value": "people",
     "_context": "Unit under a population number."
   },
-  "game.facts.english_only": {
-    "value": "The facts are in English only.",
-    "_context": "Note under a fact when the page is in another language."
-  },
   "score.zero": {
     "value": "No points this time. Try again!",
     "_context": "Shown after a game that gave no points."
@@ -1358,5 +1354,57 @@
   "game.worldle.clues": {
     "value": "▲ it has more, ▼ it has less. Yellow and orange are close.",
     "_context": "Explains the arrows and colors of the clues. 'It' is the secret country."
+  },
+  "home.document_title": {
+    "value": "Country Guessing Games",
+    "_context": "Browser tab title, shown after the site name: 'Flagged It - Country Guessing Games'."
+  },
+  "nav.menu": {
+    "value": "Menu",
+    "_context": "Label of the button that opens the site menu on a phone (read by screen readers)."
+  },
+  "nav.select_language": {
+    "value": "Choose a language",
+    "_context": "Heading of the language list."
+  },
+  "nav.select_theme": {
+    "value": "Choose a theme",
+    "_context": "Label of the button for light or dark colors (read by screen readers)."
+  },
+  "common.close": {
+    "value": "Close",
+    "_context": "Label of the button that closes a window."
+  },
+  "common.next_round": {
+    "value": "Next round",
+    "_context": "Label of the button that continues to the next round."
+  },
+  "library.sort.label": {
+    "value": "Sort by",
+    "_context": "Label of the sort button in the country library."
+  },
+  "game.flag.alt": {
+    "value": "Flag to guess",
+    "_context": "Text for screen readers in place of the flag picture. Must not name the country."
+  },
+  "theme.light": {
+    "value": "Light",
+    "_context": "Name of the light color theme."
+  },
+  "theme.dark": {
+    "value": "Dark",
+    "_context": "Name of the dark color theme."
+  },
+  "theme.system": {
+    "value": "Same as device",
+    "_context": "Color theme that follows the setting of the phone or computer."
+  },
+  "region.central_europe": {
+    "value": "Central Europe",
+    "_context": "Part of Europe a country lies in."
+  },
+  "region.southeast_europe": {
+    "value": "Southeast Europe",
+    "_context": "Part of Europe a country lies in."
   }
 }

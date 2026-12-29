@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { t } from '$lib/translations';
+	import { locale } from '$lib/stores/locale';
 	import { createEventDispatcher } from 'svelte';
 
 	export let scoreTen = '0.00';
@@ -41,7 +43,7 @@
 		type="button"
 		class="flag-color-round-result-next absolute bottom-4 right-4 z-30 flex h-12 w-12 items-center justify-center rounded-full bg-black/55 hover:bg-black/70 border border-white/25 text-white text-xl shadow-lg backdrop-blur-sm transition-colors"
 		on:click={() => dispatch('continue')}
-		aria-label="Next round"
+		aria-label={t('common.next_round', undefined, $locale)}
 	>
 		→
 	</button>

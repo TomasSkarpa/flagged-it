@@ -19,6 +19,8 @@ type hangmanSession struct {
 var (
 	hangmanGameLock sync.Mutex
 	hangmanSessions = map[string]*hangmanSession{}
+	// Sessions share these lists; a copy for each would take 50 KB.
+	hangmanPools = map[string][]models.Country{}
 )
 
 func hangmanView(s *hangmanSession) map[string]any {
@@ -53,16 +55,21 @@ func hangmanStart(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &req) {
 		return
 	}
-	pool := countriesIn(req.Region, func(models.Country) bool { return true })
-	if len(pool) == 0 {
-		http.Error(w, "No countries available", http.StatusBadRequest)
-		return
+	pool := hangmanPools[req.Region]
+	if pool == nil {
+		pool = countriesIn(req.Region, func(models.Country) bool { return true })
+		if len(pool) == 0 {
+			http.Error(w, "No countries available", http.StatusBadRequest)
+			return
+		}
+		hangmanPools[req.Region] = pool
 	}
 	s := &hangmanSession{
 		CreatedAt: time.Now(), SessionID: generateSessionID(),
 		Logic: hangman.NewLogic(pool, orEnglish(req.Locale), req.Keys, hangmanRounds),
 	}
 	s.Logic.NewRound()
+	makeRoom(hangmanSessions)
 	hangmanSessions[s.SessionID] = s
 	writeJSON(w, http.StatusOK, hangmanView(s))
 }

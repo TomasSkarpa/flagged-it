@@ -2,6 +2,7 @@ package scores
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -18,6 +19,8 @@ const (
 	saveEvery    = 5 * time.Second
 )
 
+var errDamaged = errors.New("damaged file")
+
 type fileData struct {
 	Version int              `json:"version"`
 	Players []*Player        `json:"players"`
@@ -25,12 +28,13 @@ type fileData struct {
 }
 
 // Open loads the leaderboard from dir. A damaged file is kept aside and the
-// newest good daily backup is used instead. dir "" keeps scores in memory only.
+// newest good daily backup is used instead. Without a folder, or when the file
+// can't be read, it fails: an empty leaderboard would make browsers forget
+// their players.
 func Open(dir string) (*Store, error) {
 	s := NewStore()
 	if dir == "" {
-		log.Printf("scores: no writable data folder, the leaderboard is kept in memory only")
-		return s, nil
+		return nil, errors.New("scores: no writable data folder")
 	}
 	s.dir = dir
 	path := filepath.Join(dir, fileName)
@@ -40,6 +44,8 @@ func Open(dir string) (*Store, error) {
 		s.fill(d)
 	case os.IsNotExist(err):
 		// First start.
+	case !errors.Is(err, errDamaged):
+		return nil, err
 	default:
 		aside := fmt.Sprintf("%s.broken-%d", path, time.Now().Unix())
 		log.Printf("scores: %s is damaged (%v), moving it to %s", path, err, aside)
@@ -66,10 +72,10 @@ func readFile(path string) (*fileData, error) {
 	}
 	var d fileData
 	if err := json.Unmarshal(b, &d); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %v", errDamaged, err)
 	}
 	if d.Version != 1 {
-		return nil, fmt.Errorf("unknown version %d", d.Version)
+		return nil, fmt.Errorf("%w: unknown version %d", errDamaged, d.Version)
 	}
 	return &d, nil
 }
@@ -84,7 +90,7 @@ func (s *Store) fill(d *fileData) {
 		if last.IsZero() {
 			last = p.CreatedAt
 		}
-		if now.Sub(last) > inactiveTTL {
+		if now.Sub(last) > inactiveTTL || p.neverPlayed(now) {
 			s.dirty = true
 			continue
 		}
@@ -119,6 +125,7 @@ func (s *Store) Save() error {
 		return nil
 	}
 	now := s.now()
+	s.prune(now)
 	for k, c := range s.claims {
 		if now.Sub(c.At) > claimTTL {
 			delete(s.claims, k)

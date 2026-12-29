@@ -34,6 +34,8 @@ type ChoiceSession struct {
 	Typed         bool // the player types answers instead of picking one of four
 	UsedCountries map[string]bool
 	Current       *choiceQuestion // nil between an answer and the next question
+	LastID        string          // the question answered last, and what we replied
+	LastReply     map[string]any
 }
 
 func (s *ChoiceSession) finished() bool { return s.Total >= choiceRounds }
@@ -70,6 +72,13 @@ func countriesIn(region string, ok func(models.Country) bool) []models.Country {
 func flagURL(cca2 string) string { return "/assets/twemoji_flags_cca2/" + cca2 + ".svg" }
 
 func checkCountry(q *choiceQuestion, answer, locale string) (bool, bool) {
+	// Buttons send a code. Look for it before names: in Vietnamese "AO" would
+	// match Áo (Austria) instead of Angola.
+	for _, c := range countries {
+		if c.CCA2 == answer {
+			return c.CCA2 == q.Country.CCA2, true
+		}
+	}
 	c := utils.FindCountryByGuess(answer, locale, countries)
 	if c == nil {
 		return false, false
@@ -246,6 +255,7 @@ func (g *choiceGame) Start(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "No countries available", http.StatusBadRequest)
 		return
 	}
+	makeRoom(g.sessions)
 	g.sessions[s.SessionID] = s
 	writeJSON(w, http.StatusOK, map[string]any{"sessionId": s.SessionID, "question": g.view(s)})
 }
@@ -299,6 +309,11 @@ func (g *choiceGame) Answer(w http.ResponseWriter, r *http.Request) {
 	if req.Locale != "" {
 		s.Locale = req.Locale
 	}
+	if s.LastReply != nil && req.QuestionID == s.LastID {
+		// Sent again because the first reply got lost. It doesn't count twice.
+		writeJSON(w, http.StatusOK, s.LastReply)
+		return
+	}
 	q := s.Current
 	if q == nil || req.QuestionID != q.ID {
 		http.Error(w, "This question was already answered", http.StatusConflict)
@@ -327,6 +342,7 @@ func (g *choiceGame) Answer(w http.ResponseWriter, r *http.Request) {
 	reply["score"] = s.Score
 	reply["total"] = s.Total
 	reply["finished"] = s.finished()
+	s.LastID, s.LastReply = q.ID, reply
 	writeJSON(w, http.StatusOK, reply)
 }
 

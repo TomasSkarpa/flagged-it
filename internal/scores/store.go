@@ -56,6 +56,9 @@ const (
 	maxGamesADay  = 150 // far above real play; stops scripts from farming points
 	claimTTL      = 8 * 24 * time.Hour
 	inactiveTTL   = 400 * 24 * time.Hour
+	unusedTTL     = 48 * time.Hour // nickname picked, nothing played
+	pruneEvery    = 10 * time.Minute
+	streakGap     = 36 * time.Hour
 	dayFormat     = "2006-01-02"
 )
 
@@ -110,8 +113,9 @@ type Store struct {
 	claims  map[string]claim
 	now     func() time.Time
 
-	dir   string
-	dirty bool
+	dir    string
+	dirty  bool
+	pruned time.Time // when prune last ran
 	// saveMu keeps two saves from writing the same file at once.
 	saveMu sync.Mutex
 }
@@ -210,6 +214,9 @@ func (s *Store) Create(name string) (token string, sum Summary, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if len(s.players) >= maxPlayers {
+		s.prune(s.now())
+	}
+	if len(s.players) >= maxPlayers {
 		return "", Summary{}, ErrFull
 	}
 	k, err := s.claimName(name)
@@ -236,6 +243,24 @@ func (s *Store) remove(p *Player) {
 	delete(s.players, p.ID)
 	delete(s.byToken, p.TokenHash)
 	delete(s.names, p.Name)
+}
+
+func (p *Player) neverPlayed(now time.Time) bool {
+	return p.LastPlayed.IsZero() && now.Sub(p.CreatedAt) > unusedTTL
+}
+
+// prune frees nicknames that were picked but never used.
+func (s *Store) prune(now time.Time) {
+	if now.Sub(s.pruned) < pruneEvery {
+		return
+	}
+	s.pruned = now
+	for _, p := range s.players {
+		if p.neverPlayed(now) {
+			s.remove(p)
+			s.dirty = true
+		}
+	}
 }
 
 func (s *Store) player(token string) (*Player, error) {
@@ -356,10 +381,10 @@ func (s *Store) Record(token string, r Result) (Outcome, error) {
 		s.claims[k] = claim{PlayerID: p.ID, At: now}
 	}
 
-	switch p.Day {
-	case today:
+	switch {
+	case p.Day == today:
 		p.DayGames++
-	case now.AddDate(0, 0, -1).Format(dayFormat):
+	case p.streakAlive(now):
 		p.Streak++
 		p.DayGames = 1
 	default:
@@ -397,6 +422,14 @@ func (s *Store) Record(token string, r Result) (Outcome, error) {
 	s.dirty = true
 	out.Player = s.summary(p)
 	return out, nil
+}
+
+// streakAlive reports whether playing now keeps the streak. Days are in UTC, so
+// for evening players far from it one of their days can fall between two of
+// ours; the hours since the last game cover that.
+func (p *Player) streakAlive(now time.Time) bool {
+	return p.Day == now.Format(dayFormat) || p.Day == now.AddDate(0, 0, -1).Format(dayFormat) ||
+		(!p.LastPlayed.IsZero() && now.Sub(p.LastPlayed) < streakGap)
 }
 
 // award adds the badges the player has just earned and returns them.
@@ -465,7 +498,7 @@ func (s *Store) summary(p *Player) Summary {
 		Games:      make(map[string]GameStat, len(p.Games)),
 		Badges:     append([]string{}, p.Badges...),
 	}
-	if p.Day == today || p.Day == now.AddDate(0, 0, -1).Format(dayFormat) {
+	if p.streakAlive(now) {
 		sum.Streak = p.Streak
 	}
 	for id, g := range p.Games {

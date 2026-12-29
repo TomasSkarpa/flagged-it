@@ -129,8 +129,12 @@ func TestLiveGameHappyPath(t *testing.T) {
 
 	// Play again keeps players, resets scores.
 	qs, _ := h.NewQuestions(r)
+	before, _ := r.Result(host)
 	if err := r.Again(host, qs, c.now()); err != nil {
 		t.Fatal(err)
+	}
+	if after, ok := r.Result(host); !ok || after != before {
+		t.Errorf("the finished game can't be saved any more: %+v", after)
 	}
 	if r.Phase != PhaseLobby || host.Score != 0 || len(r.Players) != 2 {
 		t.Fatal("again did not reset")

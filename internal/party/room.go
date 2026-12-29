@@ -93,6 +93,8 @@ type Player struct {
 	StartedAt  time.Time `json:"startedAt"` // when the current question was shown
 	FinishedAt time.Time `json:"finishedAt"`
 
+	last *FinalResult // of the previous game, until this one ends
+
 	conns    int       // open event streams
 	lastSeen time.Time // last request from this player
 }
@@ -444,6 +446,11 @@ func (r *Room) Again(p *Player, qs []*Question, now time.Time) error {
 	if r.Phase != PhaseFinished {
 		return ErrWrongPhase
 	}
+	for _, pl := range r.Players {
+		if res, ok := r.Result(pl); ok {
+			pl.last = &res
+		}
+	}
 	r.Questions = qs
 	r.Phase = PhaseLobby
 	r.Round = 0
@@ -562,13 +569,17 @@ type FinalResult struct {
 	GameID  string // changes when the room plays again
 }
 
-// Result returns p's result once the game is over for them.
+// Result returns p's result once the game is over for them. After "play again"
+// it is the result of the game before, so slower players can still save it.
 func (r *Room) Result(p *Player) (FinalResult, bool) {
 	phase, at := r.Phase, r.PhaseStart
 	if r.Mode == ModeChallenge {
 		phase, at = p.Phase, r.CreatedAt
 	}
 	if phase != PhaseFinished {
+		if p.last != nil {
+			return *p.last, true
+		}
 		return FinalResult{}, false
 	}
 	res := FinalResult{Score: p.Score, Rounds: len(r.Questions), Players: len(r.Players), GameID: strconv.FormatInt(at.UnixNano(), 36)}

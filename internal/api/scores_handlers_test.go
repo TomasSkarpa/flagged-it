@@ -91,8 +91,9 @@ func TestChoiceGameFromStartToPoints(t *testing.T) {
 				if code != http.StatusOK || out["correct"] != true || out["finished"] != (i == choiceRounds) {
 					t.Fatalf("answer %d: %d %v", i, code, out)
 				}
-				if code, _ := call(t, answer, a); code != http.StatusConflict {
-					t.Fatalf("the same answer counted twice: %d", code)
+				// Sent again after a lost reply: the same reply, counted once.
+				if code, again := call(t, answer, a); code != http.StatusOK || again["total"] != float64(i) || again["score"] != float64(i) {
+					t.Fatalf("the same answer again: %d %v", code, again)
 				}
 				if i < choiceRounds {
 					q = question(t, g, sid)
@@ -242,6 +243,27 @@ func TestWorldleGiveUpAndRepeat(t *testing.T) {
 	}
 }
 
+func TestButtonsWinOverNames(t *testing.T) {
+	// "AO" is Angola's code, but also Austria's Vietnamese name.
+	for _, code := range []string{"AO", "BI"} {
+		q := &choiceQuestion{Country: models.Country{CCA2: code}}
+		if ok, known := checkCountry(q, code, "vi"); !ok || !known {
+			t.Errorf("%s was marked wrong", code)
+		}
+	}
+}
+
+func TestTooManySessions(t *testing.T) {
+	m := map[string]int{}
+	for i := 0; i < maxSessions+10; i++ {
+		makeRoom(m)
+		m[generateSessionID()] = i
+	}
+	if len(m) != maxSessions {
+		t.Errorf("%d sessions", len(m))
+	}
+}
+
 func TestFactsCannotBeSkippedForFree(t *testing.T) {
 	token := withTestScores(t)
 	h := &FactsGameHandler{}
@@ -250,10 +272,10 @@ func TestFactsCannotBeSkippedForFree(t *testing.T) {
 	l := factsGameSessions[sid].Logic
 	seen := map[string]bool{}
 	for i := 1; i <= factsRounds; i++ {
-		if code, _ := call(t, h.NextRound, map[string]any{"sessionId": sid}); code != http.StatusBadRequest {
-			t.Fatalf("round %d could be skipped", i)
+		c, fact := l.GetState().CurrentCountry, l.GetState().CurrentFactText
+		if _, out := call(t, h.NextRound, map[string]any{"sessionId": sid}); out["currentFact"] != fact || l.GetState().CurrentCountry != c {
+			t.Fatalf("round %d could be skipped: %v", i, out)
 		}
-		c := l.GetState().CurrentCountry
 		if seen[c.CCA2] {
 			t.Error("the same country twice")
 		}

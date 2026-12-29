@@ -152,6 +152,49 @@ func TestStreak(t *testing.T) {
 	}
 }
 
+func TestStreakFarFromUTC(t *testing.T) {
+	s, now := testStore(t)
+	a, _ := newPlayer(t, s)
+	*now = time.Date(2026, 11, 9, 23, 30, 0, 0, time.UTC) // Monday 18:30 in New York
+	play(t, s, a, GameFlag, 10)
+	*now = time.Date(2026, 11, 11, 0, 30, 0, 0, time.UTC) // Tuesday 19:30 there
+	if out := play(t, s, a, GameFlag, 10); out.Player.Streak != 2 {
+		t.Errorf("streak %d, want 2", out.Player.Streak)
+	}
+}
+
+func TestUnusedNicknamesAreFreed(t *testing.T) {
+	s, now := testStore(t)
+	idle, _ := newPlayer(t, s)
+	active, _ := newPlayer(t, s)
+	play(t, s, active, GameFlag, 10)
+	*now = now.AddDate(0, 0, 3)
+	s.prune(*now)
+	if _, err := s.Me(idle); err != ErrNoPlayer {
+		t.Error("an unused nickname stayed")
+	}
+	if _, err := s.Me(active); err != nil {
+		t.Error("a real player was removed")
+	}
+}
+
+func TestUnreadableStorageIsNotAnEmptyBoard(t *testing.T) {
+	if _, err := Open(""); err == nil {
+		t.Error("opened without a folder")
+	}
+	dir := t.TempDir()
+	// A folder in place of the file: exists, but can't be read.
+	if err := os.Mkdir(filepath.Join(dir, fileName), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(dir); err == nil {
+		t.Error("opened an unreadable file")
+	}
+	if _, err := os.Stat(filepath.Join(dir, fileName)); err != nil {
+		t.Error("the file was moved away")
+	}
+}
+
 func TestRankingAndToNext(t *testing.T) {
 	s, now := testStore(t)
 	a, _ := newPlayer(t, s)

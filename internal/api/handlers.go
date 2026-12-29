@@ -358,6 +358,7 @@ func (h *HigherLowerHandler) StartGame(w http.ResponseWriter, r *http.Request) {
 		Used:      make(map[string]bool),
 		GameOver:  false,
 	}
+	makeRoom(higherLowerSessions)
 	higherLowerSessions[sessionID] = session
 
 	comparison := generateHigherLowerComparison(session, locale)
@@ -573,6 +574,7 @@ func (h *WorldleGameHandler) StartGame(w http.ResponseWriter, r *http.Request) {
 		Locale:    locale,
 		Logic:     gameLogic,
 	}
+	makeRoom(worldleSessions)
 	worldleSessions[sessionID] = session
 
 	state := gameLogic.GetState()
@@ -837,6 +839,7 @@ func (h *FactsGameHandler) StartGame(w http.ResponseWriter, r *http.Request) {
 		Locale:    locale,
 		Logic:     gameLogic,
 	}
+	makeRoom(factsGameSessions)
 	factsGameSessions[sessionID] = session
 
 	state := gameLogic.GetState()
@@ -1007,16 +1010,16 @@ func (h *FactsGameHandler) NextRound(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Start new round
-	if err := session.Logic.NewRound(); err != nil {
+	// Start a new round. When one is already in play (the last reply got lost),
+	// send its fact again.
+	currentFact := session.Logic.GetState().CurrentFactText
+	if err := session.Logic.NewRound(); err == nil {
+		if currentFact, err = session.Logic.GetCurrentFact(); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+	} else if err != facts.ErrRoundNotOver {
 		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-
-	// Get first fact of new round
-	currentFact, err := session.Logic.GetCurrentFact()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 

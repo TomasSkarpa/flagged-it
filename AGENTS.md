@@ -11,7 +11,7 @@ Geography quiz games. Go API + SvelteKit frontend. Optional desktop build with W
 | `cmd/web` | API server entry (`go run main.go -dev`) |
 | `internal/api` | HTTP routes (`server.go`) and game handlers (`handlers.go`, `*_handlers.go`) |
 | `internal/games/<game>` | Game logic, one folder per game |
-| `internal/scores` | Players, points, badges and the leaderboard, saved to `scores.json` in the data folder |
+| `internal/scores` | Players, points, badges and the leaderboard, saved to `leaderboard.json` in the data folder |
 | `internal/data`, `assets/` | Country data, flags, shapes (embedded) |
 | `web/src/routes/<game>` | Game pages |
 | `web/src/lib/api` | Frontend API clients, one per game |

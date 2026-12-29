@@ -14,6 +14,7 @@ import (
 const (
 	sessionMaxAge     = 2 * time.Hour
 	sessionSweepEvery = 5 * time.Minute
+	maxSessions       = 20000 // per game
 )
 
 var (
@@ -45,6 +46,17 @@ func expireOld[T any](m map[string]T, createdAt func(T) time.Time, cutoff time.T
 		}
 	}
 	return removed
+}
+
+// makeRoom drops a random session when a game has too many, so a script can't
+// fill the memory. Call it under the game's lock.
+func makeRoom[T any](m map[string]T) {
+	for id := range m {
+		if len(m) < maxSessions {
+			return
+		}
+		delete(m, id)
+	}
 }
 
 func withLock(mu *sync.Mutex, fn func() int) int {

@@ -12,15 +12,21 @@ const Env = "FLAGGED_IT_DATA_DIR"
 
 const defaultDir = "/opt/flagged-it/data"
 
-// Find returns the first writable data folder, or "" when there is none.
+// Find returns the first writable data folder, or "" when there is none. On
+// the server it never picks another folder: players would seem to be gone.
 func Find() string {
 	dirs := []string{os.Getenv(Env), defaultDir}
 	if d, err := os.UserCacheDir(); err == nil {
 		dirs = append(dirs, filepath.Join(d, "flagged-it"))
 	}
-	for _, d := range dirs {
+	_, err := os.Stat(filepath.Dir(defaultDir))
+	onServer := err == nil
+	for i, d := range dirs {
 		if d == "" {
 			continue
+		}
+		if i > 1 && onServer {
+			break
 		}
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			continue
